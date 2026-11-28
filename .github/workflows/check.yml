@@ -48,7 +48,6 @@ jobs:
       fail-fast: false
       matrix:
         python:
-          - "3.10"
           - "3.11"
           - "3.12"
           - "3.13"
@@ -68,6 +67,37 @@ jobs:
         with:
           cache: false
           version: "2026.11.8"
+
+      - name: Test
+        run: mise run test
+
+  test-lowest:
+    name: Test (lowest direct dependencies)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      # The oldest supported Python, with every direct dependency at the lowest
+      # version that pyproject.toml allows.
+      UV_PYTHON: "3.11"
+      UV_RESOLUTION: lowest-direct
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up mise
+        uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+        with:
+          cache: false
+          version: "2026.11.8"
+
+      - name: Lock lowest versions
+        env:
+          UV_LOCKED: 0
+        run: uv lock
 
       - name: Test
         run: mise run test

@@ -7,6 +7,9 @@ classifiers = [
   "Programming Language :: Python :: 3",
   "Typing :: Typed",
 ]
+dependencies = [
+  "requests>=2.25",
+]
 description = "A friendly requests test helper."
 dynamic = [
   "version",
@@ -17,8 +20,7 @@ license-files = [
 ]
 name = "friendrequest"
 readme = "README.md"
-requires-python = ">=3.10"
-dependencies = []
+requires-python = ">=3.11"
 
 [project.urls]
 Repository = "https://github.com/cariad/friendrequest"
