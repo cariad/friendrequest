@@ -78,9 +78,13 @@ class FriendRequest:
             AssertionError: At least one unexpected request was made.
         """
 
-        # An `UnexpectedRequest` raised out of the context already reports itself, so
-        # only replace it when earlier swallowed requests would otherwise go unreported.
-        if isinstance(exc_value, UnexpectedRequest) and len(self._unexpected) <= 1:
+        # An `UnexpectedRequest` that this instance raised out of the context already
+        # reports itself, so only replace it when earlier swallowed requests would
+        # otherwise go unreported.
+        #
+        # An `UnexpectedRequest` from another instance doesn't report this instance's
+        # requests, so it never bypasses the assertion.
+        if exc_value is self._raised and len(self._unexpected) == 1:
             return
 
         self.assert_no_unexpected()
@@ -106,6 +110,9 @@ class FriendRequest:
 
     def __init__(self) -> None:
         """Initialise the `FriendRequest`."""
+
+        self._raised: UnexpectedRequest | None = None
+        """The most recent `UnexpectedRequest` raised by this instance."""
 
         self._unexpected: list[str] = []
 
@@ -349,4 +356,5 @@ class FriendRequest:
 
         message = f"Unexpected {method} {url}"
         self._unexpected.append(message)
-        raise UnexpectedRequest(message)
+        self._raised = UnexpectedRequest(message)
+        raise self._raised

@@ -87,6 +87,26 @@ def test_context_raises_after_swallowed_request() -> None:
             pass
 
 
+def test_context_reports_swallowed_request_before_other_instance_request() -> None:
+    """Test that another instance's `UnexpectedRequest` doesn't hide swallowed requests."""
+
+    expect = "Unexpected GET https://example.com/a"
+
+    with (
+        pytest.raises(AssertionError, match=f"^{re.escape(expect)}$") as raised,
+        FriendRequest() as friend_request,
+    ):
+        try:
+            friend_request.get("https://example.com/a")
+        except requests.RequestException:
+            pass
+
+        FriendRequest().get("https://example.com/b")
+
+    assert isinstance(raised.value.__context__, UnexpectedRequest)
+    assert str(raised.value.__context__) == "Unexpected GET https://example.com/b"
+
+
 def test_context_reports_swallowed_requests_before_unexpected_request() -> None:
     """Test that a propagating `UnexpectedRequest` doesn't hide swallowed requests."""
 
