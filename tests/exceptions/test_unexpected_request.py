@@ -1,5 +1,8 @@
+import copy
 import pickle
+from collections.abc import Callable
 
+import pytest
 import requests
 
 from friendrequest import UnexpectedRequest
@@ -30,6 +33,39 @@ def test_pickles() -> None:
     assert unpickled.request.method == "GET"
     assert unpickled.request.url == "https://example.com"
     assert str(unpickled) == expect
+
+
+@pytest.mark.parametrize(
+    "duplicate",
+    [
+        copy.copy,
+        copy.deepcopy,
+        lambda e: pickle.loads(pickle.dumps(e)),
+    ],
+)
+def test_duplicate_keeps_state(
+    duplicate: Callable[[UnexpectedRequest], UnexpectedRequest],
+) -> None:
+    """Test that duplicating `UnexpectedRequest` keeps state set after init."""
+
+    request = requests.Request(
+        method="GET",
+        url="https://example.com",
+    )
+
+    response = requests.Response()
+    response.status_code = 418
+
+    exception = UnexpectedRequest(request, "not implemented")
+    exception.add_note("extra diagnostics")
+    exception.response = response
+
+    duplicated = duplicate(exception)
+
+    assert duplicated.__notes__ == ["extra diagnostics"]
+    assert duplicated.response is not None
+    assert duplicated.response.status_code == 418
+    assert str(duplicated) == str(exception)
 
 
 def test_repr() -> None:

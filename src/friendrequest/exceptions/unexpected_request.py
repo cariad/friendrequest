@@ -34,7 +34,11 @@ class UnexpectedRequest(requests.ConnectionError):
     def __reduce__(self) -> tuple[Any, ...]:
         """Describe how to rebuild the exception when it's pickled or copied."""
 
-        return (type(self), (self.request, self._problem))
+        return (
+            type(self),
+            (self.request, self._problem),
+            self.__dict__,
+        )
 
     def __repr__(self) -> str:
         """Describe the exception, including the unexpected request."""
