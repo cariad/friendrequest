@@ -148,6 +148,27 @@ def test_header_value_is_case_sensitive(prepare: bool, url: str) -> None:
     assert str(ex.value) == expect
 
 
+@PREPARE
+def test_last_colliding_header_name_wins(prepare: bool) -> None:
+    """Test that the last of several colliding header names provides the value."""
+
+    req = _make_request(
+        {
+            "Authorization": "first",
+            "authorization": "second",
+            b"Authorization": "last",
+        },
+        prepare,
+    )
+
+    expect_headers = CaseInsensitiveDict({"Authorization": "last"})
+
+    assert_headers_are_expected(
+        req,
+        expect_headers,
+    )
+
+
 @PREPARE_WITH_URL
 @mark.parametrize(
     "name",

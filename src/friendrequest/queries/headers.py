@@ -25,8 +25,12 @@ def assert_headers_are_expected(
     # An unprepared request's headers are a case-sensitive dictionary, and its
     # names haven't been validated or converted to strings yet — so we'll take
     # care of that ourselves.
+    #
+    # We pass pairs rather than an intermediate dictionary so that when names
+    # collide, the last value wins — just as it would when the request is
+    # prepared.
     actual_headers = CaseInsensitiveDict(
-        {header_name(name): value for name, value in request.headers.items()},
+        (header_name(k), v) for k, v in request.headers.items()
     )
 
     for expect_name, expect_value in headers.items():
