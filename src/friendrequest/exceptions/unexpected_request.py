@@ -1,19 +1,12 @@
-from typing import Any
-
 import requests
 
 
-class UnexpectedRequest(requests.ConnectionError):
-    """
-    Raised for a request that `FriendRequest` wasn't expecting.
-
-    This is a `requests.ConnectionError`, so the code under test handles it like a real
-    network failure.
-    """
+class UnexpectedRequest(BaseException):
+    """Raised for a request that `FriendRequest` wasn't expecting."""
 
     def __init__(
         self,
-        request: requests.Request | requests.PreparedRequest,
+        request: requests.PreparedRequest,
         problem: str,
     ) -> None:
         """
@@ -24,21 +17,13 @@ class UnexpectedRequest(requests.ConnectionError):
             problem: Human-readable problem with the request.
         """
 
-        super().__init__(
-            problem,
-            request=request,
-        )
+        super().__init__(request, problem)
 
         self._problem = problem
+        """Human-readable problem with the request."""
 
-    def __reduce__(self) -> tuple[Any, ...]:
-        """Describe how to rebuild the exception when it's pickled or copied."""
-
-        return (
-            type(self),
-            (self.request, self._problem),
-            self.__dict__,
-        )
+        self._request = request
+        """The unexpected request."""
 
     def __repr__(self) -> str:
         """Describe the exception, including the unexpected request."""
@@ -48,10 +33,10 @@ class UnexpectedRequest(requests.ConnectionError):
     def __str__(self) -> str:
         """Convert the exception to a human-readable string."""
 
-        request_str = (
-            f"{self.request.method} {self.request.url}"
-            if self.request
-            else "null request"
-        )
+        return f"Unexpected {self._request.method} {self._request.url}: {self._problem}"
 
-        return f"Unexpected {request_str}: {self._problem}"
+    @property
+    def request(self) -> requests.PreparedRequest:
+        """The unexpected request."""
+
+        return self._request

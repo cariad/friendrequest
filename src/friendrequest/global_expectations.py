@@ -13,10 +13,7 @@ class GlobalExpectations:
         self._headers: CaseInsensitiveDict[str] = CaseInsensitiveDict()
         """Headers to expect on every request."""
 
-    def assert_request(
-        self,
-        request: requests.Request | requests.PreparedRequest,
-    ) -> None:
+    def assert_request(self, request: requests.PreparedRequest) -> None:
         """
         Assert that a request is expected.
 

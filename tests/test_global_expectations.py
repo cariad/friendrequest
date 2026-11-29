@@ -34,7 +34,7 @@ def test_assert_request_raises_without_expected_header() -> None:
         expectations.assert_request(request)
 
     expect = (
-        "Unexpected GET https://example.com: "
+        "Unexpected GET https://example.com/: "
         "expected header 'Authorization' but saw none"
     )
 

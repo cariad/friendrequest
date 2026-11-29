@@ -35,7 +35,7 @@ def get_basic_auth(auth: Any) -> tuple[Any, Any] | HTTPBasicAuth | None:
 
     # `requests` treats a two-item tuple as a username and password for HTTP Basic
     # authentication.
-    if type(auth) is tuple and len(auth) == 2:
+    if isinstance(auth, tuple) and len(auth) == 2:
         return auth
 
     if type(auth) in _BASIC_AUTH_TYPES:
