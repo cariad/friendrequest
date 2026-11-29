@@ -5,6 +5,25 @@ import requests
 
 from .exceptions import UnexpectedRequest
 
+_REQUEST_ARGUMENTS = {
+    "cookies",
+    "data",
+    "headers",
+    "hooks",
+    "json",
+    "params",
+}
+"""
+`requests.request` arguments that describe the request, so are passed to
+`requests.Request`.
+
+`auth` is left out because preparing a request calls the auth callable, which could
+send real requests (to fetch a token, for example).
+
+`files` is left out because preparing a request reads the files to the end, so the code
+under test couldn't retry the upload.
+"""
+
 _UNSUPPORTED = {
     "adapters",
     "api",
@@ -354,7 +373,26 @@ class FriendRequest:
         if isinstance(url, bytes):
             url = url.decode()
 
-        message = f"Unexpected {method} {url}"
-        self._unexpected.append(message)
-        self._raised = UnexpectedRequest(message)
-        raise self._raised
+        request = requests.Request(
+            method=method,
+            url=url,
+            **{k: v for k, v in kwargs.items() if k in _REQUEST_ARGUMENTS},
+        )
+
+        prepared: requests.PreparedRequest | None = None
+
+        try:
+            prepared = request.prepare()
+        except (requests.RequestException, TypeError, ValueError):
+            # Still record requests that can't be prepared, such as a URL without a
+            # scheme, so swallowing the error can't hide them.
+            pass
+
+        unexpected = UnexpectedRequest(
+            prepared or request,
+            "no matching expectation",
+        )
+
+        self._unexpected.append(str(unexpected))
+        self._raised = unexpected
+        raise unexpected

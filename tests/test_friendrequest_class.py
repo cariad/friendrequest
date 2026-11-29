@@ -1,4 +1,4 @@
-import re
+from io import BytesIO
 from typing import Any
 from unittest.mock import patch
 
@@ -25,20 +25,20 @@ def test_assert_no_unexpected_raises_after_swallowed_requests() -> None:
         except Exception:  # noqa: BLE001, S110
             pass
 
-    expect = """Unexpected GET https://example.com/a
-Unexpected GET https://example.com/b"""
-
-    with pytest.raises(AssertionError, match=f"^{re.escape(expect)}$"):
+    with pytest.raises(AssertionError) as raised:
         friend_request.assert_no_unexpected()
+
+    expect = """Unexpected GET https://example.com/a: no matching expectation
+Unexpected GET https://example.com/b: no matching expectation"""
+
+    assert str(raised.value) == expect
 
 
 def test_context_keeps_other_exceptions() -> None:
     """Test that another exception raised out of the context isn't hidden."""
 
-    expect = "Unexpected GET https://example.com"
-
     with (
-        pytest.raises(AssertionError, match=f"^{re.escape(expect)}$") as raised,
+        pytest.raises(AssertionError) as raised,
         FriendRequest() as friend_request,
     ):
         try:
@@ -48,6 +48,9 @@ def test_context_keeps_other_exceptions() -> None:
 
         raise KeyError("downstream")
 
+    expect = "Unexpected GET https://example.com/: no matching expectation"
+
+    assert str(raised.value) == expect
     assert isinstance(raised.value.__context__, KeyError)
 
 
@@ -61,24 +64,23 @@ def test_context_passes_without_unexpected_requests() -> None:
 def test_context_propagates_unexpected_request() -> None:
     """Test that an `UnexpectedRequest` raised out of the context isn't replaced."""
 
-    expect = "Unexpected GET https://example.com"
-
     with (
-        pytest.raises(UnexpectedRequest, match=f"^{re.escape(expect)}$") as raised,
+        pytest.raises(UnexpectedRequest) as raised,
         FriendRequest() as friend_request,
     ):
         friend_request.get("https://example.com")
 
+    expect = "Unexpected GET https://example.com/: no matching expectation"
+
+    assert str(raised.value) == expect
     assert raised.value.__context__ is None
 
 
 def test_context_raises_after_swallowed_request() -> None:
     """Test that leaving the context reports requests whose errors were swallowed."""
 
-    expect = "Unexpected GET https://example.com"
-
     with (
-        pytest.raises(AssertionError, match=f"^{re.escape(expect)}$"),
+        pytest.raises(AssertionError) as raised,
         FriendRequest() as friend_request,
     ):
         try:
@@ -86,14 +88,16 @@ def test_context_raises_after_swallowed_request() -> None:
         except requests.RequestException:
             pass
 
+    expect = "Unexpected GET https://example.com/: no matching expectation"
+
+    assert str(raised.value) == expect
+
 
 def test_context_reports_swallowed_request_before_other_instance_request() -> None:
     """Test that another instance's `UnexpectedRequest` doesn't hide swallowed requests."""
 
-    expect = "Unexpected GET https://example.com/a"
-
     with (
-        pytest.raises(AssertionError, match=f"^{re.escape(expect)}$") as raised,
+        pytest.raises(AssertionError) as raised,
         FriendRequest() as friend_request,
     ):
         try:
@@ -103,18 +107,20 @@ def test_context_reports_swallowed_request_before_other_instance_request() -> No
 
         FriendRequest().get("https://example.com/b")
 
+    expect_raised = "Unexpected GET https://example.com/a: no matching expectation"
+    expect_context = "Unexpected GET https://example.com/b: no matching expectation"
+
+    assert str(raised.value) == expect_raised
+
     assert isinstance(raised.value.__context__, UnexpectedRequest)
-    assert str(raised.value.__context__) == "Unexpected GET https://example.com/b"
+    assert str(raised.value.__context__) == expect_context
 
 
 def test_context_reports_swallowed_requests_before_unexpected_request() -> None:
     """Test that a propagating `UnexpectedRequest` doesn't hide swallowed requests."""
 
-    expect = """Unexpected GET https://example.com/a
-Unexpected GET https://example.com/b"""
-
     with (
-        pytest.raises(AssertionError, match=f"^{re.escape(expect)}$") as raised,
+        pytest.raises(AssertionError) as raised,
         FriendRequest() as friend_request,
     ):
         try:
@@ -124,6 +130,10 @@ Unexpected GET https://example.com/b"""
 
         friend_request.get("https://example.com/b")
 
+    expect = """Unexpected GET https://example.com/a: no matching expectation
+Unexpected GET https://example.com/b: no matching expectation"""
+
+    assert str(raised.value) == expect
     assert isinstance(raised.value.__context__, UnexpectedRequest)
 
 
@@ -141,10 +151,12 @@ def test_except_clause_catches_unexpected_request() -> None:
 
     assert handled
 
-    expect = "Unexpected GET https://example.com"
-
-    with pytest.raises(AssertionError, match=f"^{re.escape(expect)}$"):
+    with pytest.raises(AssertionError) as raised:
         requests_stand_in.assert_no_unexpected()
+
+    expect = "Unexpected GET https://example.com/: no matching expectation"
+
+    assert str(raised.value) == expect
 
 
 @pytest.mark.parametrize(
@@ -248,10 +260,96 @@ def test_missing_attribute_raises() -> None:
 def test_request_normalises_method(method: str | bytes) -> None:
     """Test that `request` reports the method like `requests` normalises it."""
 
-    expect = "Unexpected GET https://example.com"
-
-    with pytest.raises(UnexpectedRequest, match=f"^{re.escape(expect)}$"):
+    with pytest.raises(UnexpectedRequest) as raised:
         FriendRequest().request(method, "https://example.com")
+
+    expect = "Unexpected GET https://example.com/: no matching expectation"
+
+    assert str(raised.value) == expect
+
+
+def test_request_prepares_request() -> None:
+    """Test that `UnexpectedRequest` describes the request's parameters and headers."""
+
+    with pytest.raises(UnexpectedRequest) as raised:
+        FriendRequest().request(
+            "GET",
+            "https://example.com",
+            headers={"X-Example": "1"},
+            params={"a": "1"},
+            timeout=5,
+        )
+
+    expect = "Unexpected GET https://example.com/?a=1: no matching expectation"
+
+    assert str(raised.value) == expect
+    assert isinstance(raised.value.request, requests.PreparedRequest)
+    assert raised.value.request.headers["X-Example"] == "1"
+
+
+def test_request_does_not_call_auth() -> None:
+    """Test that an unexpected request doesn't run the code under test's auth."""
+
+    called = False
+
+    def auth(request: requests.PreparedRequest) -> requests.PreparedRequest:
+        nonlocal called
+        called = True
+        return request
+
+    with pytest.raises(UnexpectedRequest):
+        FriendRequest().request(
+            "GET",
+            "https://example.com",
+            auth=auth,
+        )
+
+    assert not called
+
+
+def test_request_does_not_read_files() -> None:
+    """Test that an unexpected upload leaves the code under test's files unread."""
+
+    file = BytesIO(b"example")
+
+    with pytest.raises(UnexpectedRequest):
+        FriendRequest().request(
+            "POST",
+            "https://example.com",
+            files={"file": file},
+        )
+
+    assert file.tell() == 0
+
+
+@pytest.mark.parametrize(
+    ("url", "kwargs"),
+    [
+        ("example.com", {}),
+        ("https://", {}),
+        ("https://example.com", {"json": object()}),
+    ],
+)
+def test_request_records_unpreparable_request(
+    url: str,
+    kwargs: dict[str, Any],
+) -> None:
+    """Test that a request `requests` can't prepare is still raised and recorded."""
+
+    friend_request = FriendRequest()
+
+    with pytest.raises(UnexpectedRequest) as raised:
+        friend_request.request("GET", url, **kwargs)
+
+    expect = f"Unexpected GET {url}: no matching expectation"
+
+    assert str(raised.value) == expect
+    assert isinstance(raised.value.request, requests.Request)
+
+    with pytest.raises(AssertionError) as asserted:
+        friend_request.assert_no_unexpected()
+
+    assert str(asserted.value) == expect
 
 
 @pytest.mark.parametrize(
@@ -264,10 +362,12 @@ def test_request_normalises_method(method: str | bytes) -> None:
 def test_request_raises(url: str | bytes) -> None:
     """Test that `request` raises `UnexpectedRequest` for an unexpected request."""
 
-    expect = "Unexpected GET https://example.com"
-
-    with pytest.raises(UnexpectedRequest, match=f"^{re.escape(expect)}$"):
+    with pytest.raises(UnexpectedRequest) as raised:
         FriendRequest().request("GET", url)
+
+    expect = "Unexpected GET https://example.com/: no matching expectation"
+
+    assert str(raised.value) == expect
 
 
 @pytest.mark.parametrize(
@@ -285,7 +385,9 @@ def test_request_raises(url: str | bytes) -> None:
 def test_unsupported_attribute_raises(name: str) -> None:
     """Test that attributes that could send real requests aren't forwarded."""
 
+    with pytest.raises(AttributeError) as raised:
+        getattr(FriendRequest(), name)
+
     expect = f"friendrequest doesn't support requests.{name} yet"
 
-    with pytest.raises(AttributeError, match=f"^{re.escape(expect)}$"):
-        getattr(FriendRequest(), name)
+    assert str(raised.value) == expect

@@ -44,10 +44,12 @@ cache-keys = [
 
 [dependency-groups]
 dev = [
+  "mypy>=2.4.1",
   "pytest>=9.2.0",
   "pytest-cov>=7.1.0",
   "ruff>=0.17.6",
   "rumdl>=0.3.7",
+  "types-requests>=2.33.0.20261030",
 ]
 
 [tool.coverage.report]
@@ -74,6 +76,13 @@ ignore = [
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
+
+[tool.mypy]
+files = [
+  "src",
+  "tests",
+]
+strict = true
 
 [tool.pytest.ini_options]
 addopts = [
