@@ -66,6 +66,7 @@ source = [
 extend-select = [
   "D",    # Docstrings
   "D213", # Multi-line docstring summaries start on the second line
+  "E501", # Maximum line length
 ]
 ignore = [
   "D100", # Modules don't need docstrings

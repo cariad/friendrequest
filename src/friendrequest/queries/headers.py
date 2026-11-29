@@ -2,7 +2,7 @@ from requests import PreparedRequest, Request
 from requests.structures import CaseInsensitiveDict
 
 from ..exceptions import UnexpectedRequest
-from ..headers import header_name
+from ..headers import normalise_header_name, normalise_header_value
 
 
 def assert_headers_are_expected(
@@ -30,10 +30,14 @@ def assert_headers_are_expected(
     # collide, the last value wins — just as it would when the request is
     # prepared.
     actual_headers = CaseInsensitiveDict(
-        (header_name(k), v) for k, v in request.headers.items()
+        (normalise_header_name(k), normalise_header_value(v))
+        for k, v in request.headers.items()
     )
 
     for expect_name, expect_value in headers.items():
+        expect_name = normalise_header_name(expect_name)
+        expect_value = normalise_header_value(expect_value)
+
         try:
             actual_value = actual_headers[expect_name]
         except KeyError:
@@ -45,7 +49,8 @@ def assert_headers_are_expected(
             continue
 
         problems.append(
-            f"expected header '{expect_name}' value {expect_value!r} but saw {actual_value!r}",
+            f"expected header '{expect_name}' value {expect_value!r} "
+            f"but saw {actual_value!r}",
         )
 
     if problems:
