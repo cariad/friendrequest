@@ -11,6 +11,7 @@ description = "Check for lint and formatting problems"
 run = [
   "uv run ruff check",
   "uv run ruff format --check",
+  "uv run mypy",
   "uv run rumdl check .",
   "zizmor --format=\"${ZIZMOR_FORMAT:-plain}\" .",
 ]
