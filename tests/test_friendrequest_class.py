@@ -94,7 +94,7 @@ def test_context_raises_after_swallowed_request() -> None:
 
 
 def test_context_reports_swallowed_request_before_other_instance_request() -> None:
-    """Test that another instance's `UnexpectedRequest` doesn't hide swallowed requests."""
+    """Test that another instance's `UnexpectedRequest` doesn't hide swallowed ones."""
 
     with (
         pytest.raises(AssertionError) as raised,
@@ -170,7 +170,7 @@ def test_except_clause_catches_unexpected_request() -> None:
     ],
 )
 def test_forwards_attribute(name: str) -> None:
-    """Test that attributes `FriendRequest` doesn't define are forwarded to `requests`."""
+    """Test that attributes `FriendRequest` doesn't define forward to `requests`."""
 
     assert getattr(FriendRequest(), name) is getattr(requests, name)
 
@@ -190,7 +190,7 @@ def test_function_accepts_positional_arguments(
     args: tuple[Any, ...],
     expect: dict[str, Any],
 ) -> None:
-    """Test that HTTP method functions accept the same positional arguments as `requests`."""
+    """Test that HTTP method functions accept positional arguments like `requests`."""
 
     friend_request = FriendRequest()
 
