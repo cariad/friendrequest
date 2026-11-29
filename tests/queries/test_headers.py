@@ -219,7 +219,7 @@ def test_missing_header_without_any_headers(prepare: bool, url: str) -> None:
             expect_headers,
         )
 
-    expect = f"Unexpected GET {url}: expected header 'Authorization' but saw nothing"
+    expect = f"Unexpected GET {url}: expected header 'Authorization' but saw none"
 
     assert str(ex.value) == expect
 

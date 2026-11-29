@@ -43,7 +43,7 @@ def assert_headers_are_expected(
         try:
             actual_value = actual_headers[expect_name]
         except KeyError:
-            actual_names = ", ".join([repr(n) for n in actual_headers]) or "nothing"
+            actual_names = ", ".join([repr(n) for n in actual_headers]) or "none"
             problems.append(f"expected header '{expect_name}' but saw {actual_names}")
             continue
 
