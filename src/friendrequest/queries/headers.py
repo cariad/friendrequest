@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 from requests import PreparedRequest, Request
 from requests.structures import CaseInsensitiveDict
 
@@ -7,7 +9,7 @@ from ..headers import normalise_header_name, normalise_header_value
 
 def assert_headers_are_expected(
     request: Request | PreparedRequest,
-    headers: CaseInsensitiveDict[str],
+    headers: Mapping[str, str | bytes],
 ) -> None:
     """
     Assert that a request's headers are expected.

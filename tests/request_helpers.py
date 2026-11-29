@@ -1,10 +1,11 @@
+from collections.abc import Mapping
 from typing import Any
 
 import requests
 
 
 def make_request(
-    headers: dict[Any, str] | None = None,
+    headers: Mapping[Any, str | bytes] | None = None,
     prepare: bool = False,
 ) -> requests.Request | requests.PreparedRequest:
     """
