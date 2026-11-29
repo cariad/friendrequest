@@ -373,23 +373,28 @@ class FriendRequest:
         if isinstance(url, bytes):
             url = url.decode()
 
-        request = requests.Request(
+        recorded: requests.Request | requests.PreparedRequest = requests.Request(
             method=method,
             url=url,
-            **{k: v for k, v in kwargs.items() if k in _REQUEST_ARGUMENTS},
         )
 
-        prepared: requests.PreparedRequest | None = None
-
         try:
-            prepared = request.prepare()
+            request = requests.Request(
+                method=method,
+                url=url,
+                **{k: v for k, v in kwargs.items() if k in _REQUEST_ARGUMENTS},
+            )
+
+            recorded = request
+            recorded = request.prepare()
         except (requests.RequestException, TypeError, ValueError):
-            # Still record requests that can't be prepared, such as a URL without a
-            # scheme, so swallowing the error can't hide them.
+            # Still record requests that can't be built or prepared, such as an
+            # unsupported hook event or a URL without a scheme, so swallowing the error
+            # can't hide them.
             pass
 
         unexpected = UnexpectedRequest(
-            prepared or request,
+            recorded,
             "no matching expectation",
         )
 

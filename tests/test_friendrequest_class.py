@@ -328,6 +328,14 @@ def test_request_does_not_read_files() -> None:
         ("example.com", {}),
         ("https://", {}),
         ("https://example.com", {"json": object()}),
+        (
+            "https://example.com",
+            {
+                "hooks": {
+                    "invalid": lambda r: r,
+                },
+            },
+        ),
     ],
 )
 def test_request_records_unpreparable_request(
