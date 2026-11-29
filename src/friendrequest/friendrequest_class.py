@@ -1,28 +1,10 @@
-from types import TracebackType
-from typing import Any, Self
+from typing import Any
 
 import requests
 
 from .exceptions import UnexpectedRequest
-
-_REQUEST_ARGUMENTS = {
-    "cookies",
-    "data",
-    "headers",
-    "hooks",
-    "json",
-    "params",
-}
-"""
-`requests.request` arguments that describe the request, so are passed to
-`requests.Request`.
-
-`auth` is left out because preparing a request calls the auth callable, which could
-send real requests (to fetch a token, for example).
-
-`files` is left out because preparing a request reads the files to the end, so the code
-under test couldn't retry the upload.
-"""
+from .global_expectations import GlobalExpectations
+from .request import prepare_request
 
 _UNSUPPORTED = {
     "adapters",
@@ -42,16 +24,12 @@ class FriendRequest:
     """
     A friendly stand-in for the `requests` module in code under test.
 
-    Important! `friendrequest` is in early development and test expectations can't be
-    created yet. If it feels a bit useless right now, I agree.
-
-    Unexpected requests raise `UnexpectedRequest` (inheriting from
-    `requests.ConnectionError`) so the code under test handles them like a real network
-    failure.
+    Important! `friendrequest` is in early development and only global header
+    expectations can be created so far. If it feels a bit useless right now, I agree.
 
     Example:
-        Create a `FriendRequest` context, then patch it over the `requests` module as
-        imported by the code under test.
+        Create a `FriendRequest`, then patch it over the `requests` module as imported
+        by the code under test.
 
         ```python
         from unittest.mock import patch
@@ -59,54 +37,13 @@ class FriendRequest:
         from friendrequest import FriendRequest
         from my_package.my_module import my_function
 
-        # TODO: Configure `requests` when it's implemented.
+        requests = FriendRequest()
+        requests.expect.header("Authorization", "my-api-key")
 
-        with (
-            FriendRequest() as requests,
-            patch("my_package.my_module.requests", requests),
-        ):
+        with patch("my_package.my_module.requests", requests):
             my_function()
         ```
     """
-
-    def __enter__(self) -> Self:
-        """
-        Enter a context that checks for unexpected requests when it exits.
-
-        Returns:
-            This `FriendRequest`.
-        """
-
-        return self
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc_value: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        """
-        Assert that no unexpected requests were made in the context.
-
-        Args:
-            exc_type: Type of the exception raised out of the context, if any.
-            exc_value: Exception raised out of the context, if any.
-            traceback: Traceback of the exception raised out of the context, if any.
-
-        Raises:
-            AssertionError: At least one unexpected request was made.
-        """
-
-        # An `UnexpectedRequest` that this instance raised out of the context already
-        # reports itself, so only replace it when earlier swallowed requests would
-        # otherwise go unreported.
-        #
-        # An `UnexpectedRequest` from another instance doesn't report this instance's
-        # requests, so it never bypasses the assertion.
-        if exc_value is self._raised and len(self._unexpected) == 1:
-            return
-
-        self.assert_no_unexpected()
 
     def __getattr__(self, name: str) -> Any:
         """
@@ -130,21 +67,8 @@ class FriendRequest:
     def __init__(self) -> None:
         """Initialise the `FriendRequest`."""
 
-        self._raised: UnexpectedRequest | None = None
-        """The most recent `UnexpectedRequest` raised by this instance."""
-
-        self._unexpected: list[str] = []
-
-    def assert_no_unexpected(self) -> None:
-        """
-        Assert that no unexpected requests were made.
-
-        Raises:
-            AssertionError: At least one unexpected request was made.
-        """
-
-        if self._unexpected:
-            raise AssertionError("\n".join(self._unexpected))
+        self._expect = GlobalExpectations()
+        """Expectations of every request."""
 
     def delete(
         self,
@@ -162,8 +86,8 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Expectations can't be
-                created yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected. Requests can't be expected
+                individually yet, so every request raises this for now.
         """
 
         return self.request(
@@ -171,6 +95,12 @@ class FriendRequest:
             url,
             **kwargs,
         )
+
+    @property
+    def expect(self) -> GlobalExpectations:
+        """Expectations of every request."""
+
+        return self._expect
 
     def get(
         self,
@@ -190,8 +120,8 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Expectations can't be
-                created yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected. Requests can't be expected
+                individually yet, so every request raises this for now.
         """
 
         return self.request(
@@ -217,8 +147,8 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Expectations can't be
-                created yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected. Requests can't be expected
+                individually yet, so every request raises this for now.
         """
 
         return self.request(
@@ -243,8 +173,8 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Expectations can't be
-                created yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected. Requests can't be expected
+                individually yet, so every request raises this for now.
         """
 
         return self.request(
@@ -271,8 +201,8 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Expectations can't be
-                created yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected. Requests can't be expected
+                individually yet, so every request raises this for now.
         """
 
         return self.request(
@@ -302,8 +232,8 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Expectations can't be
-                created yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected. Requests can't be expected
+                individually yet, so every request raises this for now.
         """
 
         return self.request(
@@ -332,8 +262,8 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Expectations can't be
-                created yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected. Requests can't be expected
+                individually yet, so every request raises this for now.
         """
 
         return self.request(
@@ -361,43 +291,16 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Expectations can't be
-                created yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected. Requests can't be expected
+                individually yet, so every request raises this for now.
         """
 
-        if isinstance(method, bytes):
-            method = method.decode()
+        request = prepare_request(method, url, **kwargs)
+        self._expect.assert_request(request)
 
-        method = method.upper()
-
-        if isinstance(url, bytes):
-            url = url.decode()
-
-        recorded: requests.Request | requests.PreparedRequest = requests.Request(
-            method=method,
-            url=url,
-        )
-
-        try:
-            request = requests.Request(
-                method=method,
-                url=url,
-                **{k: v for k, v in kwargs.items() if k in _REQUEST_ARGUMENTS},
-            )
-
-            recorded = request
-            recorded = request.prepare()
-        except (requests.RequestException, TypeError, ValueError):
-            # Still record requests that can't be built or prepared, such as an
-            # unsupported hook event or a URL without a scheme, so swallowing the error
-            # can't hide them.
-            pass
-
-        unexpected = UnexpectedRequest(
-            recorded,
+        # Requests can't be expected individually yet, so every request is still
+        # unexpected.
+        raise UnexpectedRequest(
+            request,
             "no matching expectation",
         )
-
-        self._unexpected.append(str(unexpected))
-        self._raised = unexpected
-        raise unexpected

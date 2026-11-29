@@ -1,10 +1,17 @@
-from typing import Any
+from typing import Any, NamedTuple
 from unittest.mock import Mock
 
 from pytest import mark
 from requests.auth import HTTPBasicAuth, HTTPDigestAuth, HTTPProxyAuth
 
 from friendrequest.auth import get_basic_auth
+
+
+class _Credentials(NamedTuple):
+    """A tuple subclass of a username and password."""
+
+    username: str
+    password: str
 
 
 class _SubclassedBasicAuth(HTTPBasicAuth):
@@ -17,6 +24,7 @@ class _SubclassedBasicAuth(HTTPBasicAuth):
         ("u", "p"),
         (b"u", b"p"),
         ("", ""),
+        _Credentials("u", "p"),
         HTTPBasicAuth("u", "p"),
         HTTPProxyAuth("u", "p"),
     ],
