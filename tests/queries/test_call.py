@@ -1,4 +1,5 @@
 from friendrequest.call import Call
+from friendrequest.expected_response import ExpectedResponse
 from friendrequest.queries import get_call_problems
 from tests.request_helpers import make_request
 
@@ -35,6 +36,20 @@ def test_out_of_order() -> None:
     expect = ["expected GET https://example.com/a next"]
 
     assert get_call_problems(request, calls) == expect
+
+
+def test_response_is_not_compared() -> None:
+    """Test that a call's response doesn't affect whether a request is expected."""
+
+    calls = [
+        Call(
+            "GET",
+            "https://example.com/",
+            response=ExpectedResponse(status=404),
+        ),
+    ]
+
+    assert get_call_problems(make_request(), calls) == []
 
 
 def test_wrong_method() -> None:

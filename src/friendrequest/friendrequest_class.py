@@ -5,6 +5,7 @@ import requests
 from .expectations import GlobalExpectations
 from .queries import assert_request_is_expected
 from .request import prepare_request
+from .response import make_response
 from .rules import GlobalRules
 
 _UNSUPPORTED = {
@@ -26,7 +27,8 @@ class FriendRequest:
     A friendly stand-in for the `requests` module in code under test.
 
     Important! `friendrequest` is in early development. Calls can be expected by
-    method and path only so far, and every expected call gets an empty 200 response.
+    method and path only so far, and responses can be described by status and JSON
+    body only.
 
     Example:
         Create a `FriendRequest`, then patch it over the `requests` module as imported
@@ -39,8 +41,12 @@ class FriendRequest:
         from my_package.my_module import my_function
 
         requests = FriendRequest()
+
         requests.expect.header("Authorization", "my-api-key")
-        requests.expect.host("example.com").call("GET", "/me")
+
+        requests.expect.host("example.com").get("/me").with_response(
+            body={"name": "Alice"},
+        )
 
         with patch("my_package.my_module.requests", requests):
             my_function()
@@ -295,12 +301,10 @@ class FriendRequest:
         request = prepare_request(method, url, **kwargs)
         assert_request_is_expected(request, self._rules)
 
-        self._rules.calls.pop(0)
+        call = self._rules.calls.pop(0)
 
-        # Responses can't be described yet, so every expected call gets an empty one.
-        response = requests.Response()
-        response.request = request
-        response.status_code = 200
-        response.url = str(request.url)
-
-        return response
+        return make_response(
+            request,
+            call.response,
+            stream=bool(kwargs.get("stream")),
+        )
