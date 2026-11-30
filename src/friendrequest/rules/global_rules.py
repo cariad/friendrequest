@@ -2,12 +2,16 @@ from dataclasses import dataclass, field
 
 from requests.structures import CaseInsensitiveDict
 
+from ..call import Call
 from .host_rules import HostRules
 
 
 @dataclass
 class GlobalRules:
     """Rules for every request."""
+
+    calls: list[Call] = field(default_factory=list)
+    """Remaining calls to expect, in order. Remove a call when it's made."""
 
     headers: CaseInsensitiveDict[str] = field(default_factory=CaseInsensitiveDict)
     """Headers to expect on every request."""

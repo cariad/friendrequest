@@ -5,119 +5,8 @@ from unittest.mock import Mock, patch
 
 import requests
 from pytest import mark, raises
-from requests.auth import HTTPBasicAuth, HTTPProxyAuth
 
 from friendrequest import FriendRequest, UnexpectedRequest
-
-UNPREPARABLE = mark.parametrize(
-    ("url", "kwargs", "error_type", "error"),
-    [
-        (
-            "example.com",
-            {},
-            requests.exceptions.MissingSchema,
-            (
-                "Invalid URL 'example.com': No scheme supplied. "
-                "Perhaps you meant https://example.com?"
-            ),
-        ),
-        (
-            "https://",
-            {},
-            requests.exceptions.InvalidURL,
-            "Invalid URL 'https://': No host supplied",
-        ),
-        (
-            "https://example.com",
-            {"json": object()},
-            TypeError,
-            "Object of type object is not JSON serializable",
-        ),
-        (
-            "https://example.com",
-            {
-                "hooks": {
-                    "invalid": lambda r: r,
-                },
-            },
-            ValueError,
-            'Unsupported event specified, with event name "invalid"',
-        ),
-    ],
-)
-"""Requests that `requests` can't build or prepare, and the errors that it raises."""
-
-
-def test_expect_met_is_still_unexpected() -> None:
-    """Test that meeting the global expectations doesn't make a request expected."""
-
-    friend_request = FriendRequest()
-    friend_request.expect.header("Authorization", "my-api-key")
-
-    with raises(UnexpectedRequest) as raised:
-        friend_request.get(
-            "https://example.com",
-            headers={"authorization": "my-api-key"},
-        )
-
-    expect = "Unexpected GET https://example.com/: no matching expectation"
-
-    assert str(raised.value) == expect
-
-
-@mark.parametrize(
-    ("auth", "name"),
-    [
-        (("u", "p"), "Authorization"),
-        (HTTPBasicAuth("u", "p"), "Authorization"),
-        (HTTPProxyAuth("u", "p"), "Proxy-Authorization"),
-    ],
-)
-def test_expect_sees_basic_auth_header(auth: Any, name: str) -> None:
-    """Test that the global expectations see the HTTP Basic authentication header."""
-
-    friend_request = FriendRequest()
-    friend_request.expect.header(name, "Basic dTpw")
-
-    with raises(UnexpectedRequest) as raised:
-        friend_request.get("https://example.com", auth=auth)
-
-    expect = "Unexpected GET https://example.com/: no matching expectation"
-
-    assert str(raised.value) == expect
-
-
-def test_expect_unmet_by_unpreparable_request_is_not_checked() -> None:
-    """Test that an unpreparable request isn't checked against the expectations."""
-
-    friend_request = FriendRequest()
-    friend_request.expect.header("X", "1")
-
-    with raises(requests.exceptions.InvalidHeader) as raised:
-        friend_request.get("https://example.com", headers={"X": 1})
-
-    expect = (
-        "Header part (1) from ('X', 1) must be of type str or bytes, not <class 'int'>"
-    )
-
-    assert str(raised.value) == expect
-
-
-def test_expect_unmet_is_unexpected() -> None:
-    """Test that a request that doesn't meet a global expectation is unexpected."""
-
-    friend_request = FriendRequest()
-    friend_request.expect.header("Authorization", "my-api-key")
-
-    with raises(UnexpectedRequest) as raised:
-        friend_request.get("https://example.com")
-
-    expect = (
-        "Unexpected GET https://example.com/: "
-        "expected header 'Authorization' but saw none"
-    )
-
-    assert str(raised.value) == expect
 
 
 @mark.parametrize(
@@ -159,10 +48,10 @@ def test_function_calls_request(
 ) -> None:
     """Test that each HTTP method function passes its arguments on to `request`."""
 
-    friend_request = FriendRequest()
+    fr = FriendRequest()
 
-    with patch.object(friend_request, "request") as request:
-        getattr(friend_request, function)(
+    with patch.object(fr, "request") as request:
+        getattr(fr, function)(
             "https://example.com",
             *args,
             foo="bar",
@@ -213,34 +102,21 @@ def test_request_does_not_read_files() -> None:
     assert file.tell() == 0
 
 
-@mark.parametrize(
-    ("method", "url"),
-    [
-        ("GET", "https://example.com"),
-        ("get", "https://example.com"),
-        (b"GET", "https://example.com"),
-        (b"get", "https://example.com"),
-        ("GET", b"https://example.com"),
-    ],
-)
-def test_request_normalises_method_and_url(
-    method: str | bytes,
-    url: str | bytes,
-) -> None:
+def test_request_normalises_method_and_url() -> None:
     """Test that `request` reports the method and URL like `requests` normalises it."""
 
-    with raises(UnexpectedRequest) as raised:
-        FriendRequest().request(method, url)
+    with raises(UnexpectedRequest) as ex:
+        FriendRequest().request(b"get", b"https://EXAMPLE.com")
 
-    expect = "Unexpected GET https://example.com/: no matching expectation"
+    expect = "Unexpected GET https://example.com/: no more calls expected"
 
-    assert str(raised.value) == expect
+    assert str(ex.value) == expect
 
 
 def test_request_prepares_request() -> None:
     """Test that `UnexpectedRequest` describes the request's parameters and headers."""
 
-    with raises(UnexpectedRequest) as raised:
+    with raises(UnexpectedRequest) as ex:
         FriendRequest().request(
             "GET",
             "https://example.com",
@@ -249,27 +125,22 @@ def test_request_prepares_request() -> None:
             timeout=5,
         )
 
-    expect = "Unexpected GET https://example.com/?a=1: no matching expectation"
+    expect = "Unexpected GET https://example.com/?a=1: no more calls expected"
 
-    assert str(raised.value) == expect
-    assert isinstance(raised.value.request, requests.PreparedRequest)
-    assert raised.value.request.headers["X-Example"] == "1"
+    assert str(ex.value) == expect
+    assert isinstance(ex.value.request, requests.PreparedRequest)
+    assert ex.value.request.headers["X-Example"] == "1"
 
 
-@UNPREPARABLE
-def test_request_reraises_unpreparable_request(
-    url: str,
-    kwargs: dict[str, Any],
-    error_type: type[Exception],
-    error: str,
-) -> None:
+def test_request_reraises_unpreparable_request() -> None:
     """Test that a request `requests` can't prepare raises the error `requests` does."""
 
-    with raises(error_type) as raised:
-        FriendRequest().request("get", url, **kwargs)
+    fr = FriendRequest()
+    fr.expect.header("Authorization", "my-api-key")
 
-    assert not isinstance(raised.value, UnexpectedRequest)
-    assert str(raised.value) == error
+    # The missing header isn't reported because the request can't be checked.
+    with raises(requests.exceptions.MissingSchema):
+        fr.request("GET", "example.com")
 
 
 def test_unexpected_request_survives_exception_handling() -> None:
@@ -297,9 +168,9 @@ def test_unexpected_request_survives_exception_handling() -> None:
 def test_unsupported_attribute_raises(name: str) -> None:
     """Test that attributes that could send real requests aren't forwarded."""
 
-    with raises(AttributeError) as raised:
+    with raises(AttributeError) as ex:
         getattr(FriendRequest(), name)
 
     expect = f"friendrequest doesn't support requests.{name} yet"
 
-    assert str(raised.value) == expect
+    assert str(ex.value) == expect

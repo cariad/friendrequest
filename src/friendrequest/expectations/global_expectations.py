@@ -1,4 +1,4 @@
-from ..rules import GlobalRules, HostRules
+from ..rules import GlobalRules
 from .host_expectations import HostExpectations
 
 
@@ -14,6 +14,7 @@ class GlobalExpectations:
         """
 
         self._rules = rules
+        """Rules to record the expectations in."""
 
     def header(self, name: str, value: str) -> None:
         """
@@ -31,16 +32,14 @@ class GlobalExpectations:
         Add or get a host with specific expectations.
 
         Args:
-            name: Host name.
+            name: Case-insensitive host name, like `example.com`.
 
         Returns:
             The host's expectations.
+
+        Raises:
+            requests.RequestException: `requests` couldn't prepare a URL for the host.
+            ValueError: The name isn't only a host name.
         """
 
-        host_rules = self._rules.hosts.get(name)
-
-        if host_rules is None:
-            host_rules = HostRules()
-            self._rules.hosts[name] = host_rules
-
-        return HostExpectations(host_rules)
+        return HostExpectations(name, self._rules)

@@ -6,20 +6,24 @@ import requests
 
 def make_request(
     headers: Mapping[Any, str | bytes] | None = None,
+    url: str = "https://example.com",
+    method: str = "GET",
 ) -> requests.PreparedRequest:
     """
-    Make a prepared GET request to https://example.com/.
+    Make a prepared request.
 
     Args:
         headers: Headers to set on the request.
+        url: URL of the request.
+        method: HTTP method of the request.
 
     Returns:
-        A prepared GET request to https://example.com/.
+        A prepared request.
     """
 
     request = requests.Request(
-        method="GET",
-        url="https://example.com",
+        method=method,
+        url=url,
         headers=headers,
     )
 

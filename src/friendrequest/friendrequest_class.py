@@ -2,7 +2,6 @@ from typing import Any
 
 import requests
 
-from .exceptions import UnexpectedRequest
 from .expectations import GlobalExpectations
 from .queries import assert_request_is_expected
 from .request import prepare_request
@@ -26,8 +25,8 @@ class FriendRequest:
     """
     A friendly stand-in for the `requests` module in code under test.
 
-    Important! `friendrequest` is in early development and only global header
-    expectations can be created so far. If it feels a bit useless right now, I agree.
+    Important! `friendrequest` is in early development. Calls can be expected by
+    method and path only so far, and every expected call gets an empty 200 response.
 
     Example:
         Create a `FriendRequest`, then patch it over the `requests` module as imported
@@ -41,6 +40,7 @@ class FriendRequest:
 
         requests = FriendRequest()
         requests.expect.header("Authorization", "my-api-key")
+        requests.expect.host("example.com").call("GET", "/me")
 
         with patch("my_package.my_module.requests", requests):
             my_function()
@@ -91,8 +91,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Requests can't be expected
-                individually yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected.
         """
 
         return self.request(
@@ -125,8 +124,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Requests can't be expected
-                individually yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected.
         """
 
         return self.request(
@@ -152,8 +150,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Requests can't be expected
-                individually yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected.
         """
 
         return self.request(
@@ -178,8 +175,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Requests can't be expected
-                individually yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected.
         """
 
         return self.request(
@@ -206,8 +202,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Requests can't be expected
-                individually yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected.
         """
 
         return self.request(
@@ -237,8 +232,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Requests can't be expected
-                individually yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected.
         """
 
         return self.request(
@@ -267,8 +261,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Requests can't be expected
-                individually yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected.
         """
 
         return self.request(
@@ -296,16 +289,18 @@ class FriendRequest:
             The response to the request.
 
         Raises:
-            UnexpectedRequest: The request wasn't expected. Requests can't be expected
-                individually yet, so every request raises this for now.
+            UnexpectedRequest: The request wasn't expected.
         """
 
         request = prepare_request(method, url, **kwargs)
         assert_request_is_expected(request, self._rules)
 
-        # Requests can't be expected individually yet, so every request is still
-        # unexpected.
-        raise UnexpectedRequest(
-            request,
-            "no matching expectation",
-        )
+        self._rules.calls.pop(0)
+
+        # Responses can't be described yet, so every expected call gets an empty one.
+        response = requests.Response()
+        response.request = request
+        response.status_code = 200
+        response.url = str(request.url)
+
+        return response
