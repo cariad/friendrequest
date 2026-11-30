@@ -1,4 +1,5 @@
-from ..rules import GlobalRules
+from ..rules import GlobalRules, HostRules
+from .host_expectations import HostExpectations
 
 
 class GlobalExpectations:
@@ -24,3 +25,22 @@ class GlobalExpectations:
         """
 
         self._rules.headers[name] = value
+
+    def host(self, name: str) -> HostExpectations:
+        """
+        Add or get a host with specific expectations.
+
+        Args:
+            name: Host name.
+
+        Returns:
+            The host's expectations.
+        """
+
+        host_rules = self._rules.hosts.get(name)
+
+        if host_rules is None:
+            host_rules = HostRules()
+            self._rules.hosts[name] = host_rules
+
+        return HostExpectations(host_rules)
