@@ -3,6 +3,7 @@ from urllib.parse import urlsplit
 from ..call import Call
 from ..request import prepare_request
 from ..rules import GlobalRules, HostRules
+from .call_expectations import CallExpectations
 
 
 class HostExpectations:
@@ -43,13 +44,16 @@ class HostExpectations:
         self,
         method: str,
         path: str,
-    ) -> None:
+    ) -> CallExpectations:
         """
         Expect a request call to this host, over HTTPS.
 
         Args:
             method: HTTP method.
             path: Path on this host, starting with a slash, like `/users/me`.
+
+        Returns:
+            The call's expectations.
 
         Raises:
             requests.RequestException: `requests` couldn't prepare the call's URL.
@@ -70,6 +74,59 @@ class HostExpectations:
 
         self._rules.calls.append(call)
 
+        return CallExpectations(call)
+
+    def delete(self, path: str) -> CallExpectations:
+        """
+        Expect a DELETE request call to this host, over HTTPS.
+
+        Args:
+            path: Path on this host, starting with a slash, like `/users/me`.
+
+        Returns:
+            The call's expectations.
+
+        Raises:
+            requests.RequestException: `requests` couldn't prepare the call's URL.
+            ValueError: The path doesn't start with a slash.
+        """
+
+        return self.call("DELETE", path)
+
+    def get(self, path: str) -> CallExpectations:
+        """
+        Expect a GET request call to this host, over HTTPS.
+
+        Args:
+            path: Path on this host, starting with a slash, like `/users/me`.
+
+        Returns:
+            The call's expectations.
+
+        Raises:
+            requests.RequestException: `requests` couldn't prepare the call's URL.
+            ValueError: The path doesn't start with a slash.
+        """
+
+        return self.call("GET", path)
+
+    def head(self, path: str) -> CallExpectations:
+        """
+        Expect a HEAD request call to this host, over HTTPS.
+
+        Args:
+            path: Path on this host, starting with a slash, like `/users/me`.
+
+        Returns:
+            The call's expectations.
+
+        Raises:
+            requests.RequestException: `requests` couldn't prepare the call's URL.
+            ValueError: The path doesn't start with a slash.
+        """
+
+        return self.call("HEAD", path)
+
     def header(self, name: str, value: str) -> None:
         """
         Expect a header on every request to this host.
@@ -80,3 +137,71 @@ class HostExpectations:
         """
 
         self._host_rules.headers[name] = value
+
+    def options(self, path: str) -> CallExpectations:
+        """
+        Expect an OPTIONS request call to this host, over HTTPS.
+
+        Args:
+            path: Path on this host, starting with a slash, like `/users/me`.
+
+        Returns:
+            The call's expectations.
+
+        Raises:
+            requests.RequestException: `requests` couldn't prepare the call's URL.
+            ValueError: The path doesn't start with a slash.
+        """
+
+        return self.call("OPTIONS", path)
+
+    def patch(self, path: str) -> CallExpectations:
+        """
+        Expect a PATCH request call to this host, over HTTPS.
+
+        Args:
+            path: Path on this host, starting with a slash, like `/users/me`.
+
+        Returns:
+            The call's expectations.
+
+        Raises:
+            requests.RequestException: `requests` couldn't prepare the call's URL.
+            ValueError: The path doesn't start with a slash.
+        """
+
+        return self.call("PATCH", path)
+
+    def post(self, path: str) -> CallExpectations:
+        """
+        Expect a POST request call to this host, over HTTPS.
+
+        Args:
+            path: Path on this host, starting with a slash, like `/users/me`.
+
+        Returns:
+            The call's expectations.
+
+        Raises:
+            requests.RequestException: `requests` couldn't prepare the call's URL.
+            ValueError: The path doesn't start with a slash.
+        """
+
+        return self.call("POST", path)
+
+    def put(self, path: str) -> CallExpectations:
+        """
+        Expect a PUT request call to this host, over HTTPS.
+
+        Args:
+            path: Path on this host, starting with a slash, like `/users/me`.
+
+        Returns:
+            The call's expectations.
+
+        Raises:
+            requests.RequestException: `requests` couldn't prepare the call's URL.
+            ValueError: The path doesn't start with a slash.
+        """
+
+        return self.call("PUT", path)

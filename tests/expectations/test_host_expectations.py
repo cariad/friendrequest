@@ -2,7 +2,8 @@ import requests
 from pytest import mark, raises
 
 from friendrequest.call import Call
-from friendrequest.expectations import HostExpectations
+from friendrequest.expectations import CallExpectations, HostExpectations
+from friendrequest.expected_response import ExpectedResponse
 from friendrequest.rules import GlobalRules
 
 
@@ -145,3 +146,55 @@ def test_shares_rules_with_same_host_whatever_the_case() -> None:
 
     assert len(rules.hosts) == 1
     assert rules.hosts["example.com"].headers == expect
+
+
+def test_call_returns_expectations_of_the_recorded_call() -> None:
+    """Test that the returned expectations record in the expected call."""
+
+    rules = GlobalRules()
+
+    HostExpectations("example.com", rules).call("GET", "/a").with_response(status=404)
+
+    expect = [
+        Call(
+            "GET",
+            "https://example.com/a",
+            response=ExpectedResponse(status=404),
+        ),
+    ]
+
+    assert rules.calls == expect
+
+
+@mark.parametrize(
+    "function",
+    [
+        "delete",
+        "get",
+        "head",
+        "options",
+        "patch",
+        "post",
+        "put",
+    ],
+)
+def test_method_function_expects_call(function: str) -> None:
+    """Test that each HTTP method function expects a call with its method."""
+
+    rules = GlobalRules()
+
+    expectations = getattr(HostExpectations("example.com", rules), function)("/a")
+
+    assert isinstance(expectations, CallExpectations)
+    assert rules.calls == [Call(function.upper(), "https://example.com/a")]
+
+
+def test_method_function_rejects_path_without_leading_slash() -> None:
+    """Test that an HTTP method function holds its path to the same rule as `call`."""
+
+    rules = GlobalRules()
+
+    with raises(ValueError):
+        HostExpectations("example.com", rules).get("a")
+
+    assert rules.calls == []

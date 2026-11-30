@@ -20,7 +20,7 @@ def test_basic_auth_header_is_seen() -> None:
 
 
 def test_call() -> None:
-    """Test that an expected call gets an empty 200 response."""
+    """Test that an expected call gets a 200 response with no body."""
 
     fr = FriendRequest()
 
@@ -29,6 +29,7 @@ def test_call() -> None:
     response = fr.get("https://example.com/profile")
 
     assert response.status_code == 200
+    assert response.content == b""
     assert response.url == "https://example.com/profile"
     assert response.request.method == "GET"
 
@@ -63,6 +64,49 @@ def test_call_to_other_host() -> None:
     assert ex.value.problem == "expected GET https://example.com/profile next"
 
 
+def test_call_with_response() -> None:
+    """Test that an expected call gets the response it's described with."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("api.bunny.net").get("/dnszone/123").with_response(
+        status=200,
+        body={"foo": "bar"},
+    )
+
+    response = fr.get("https://api.bunny.net/dnszone/123")
+
+    assert response.status_code == 200
+    assert response.json() == {"foo": "bar"}
+
+
+def test_call_with_response_without_arguments() -> None:
+    """Test that a response described with no arguments is the default response."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").get("/a")
+    fr.expect.host("example.com").get("/b").with_response()
+
+    a = fr.get("https://example.com/a")
+    b = fr.get("https://example.com/b")
+
+    assert (a.status_code, a.content, a.headers) == (200, b"", b.headers)
+    assert (b.status_code, b.content) == (200, b"")
+
+
+def test_call_with_stream() -> None:
+    """Test that a streamed call's response is left unread."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").get("/a").with_response(body={"a": 1})
+
+    response = fr.get("https://example.com/a", stream=True)
+
+    assert response.raw.read() == b'{"a": 1}'
+
+
 def test_call_with_unmet_header() -> None:
     """Test that an expected call must still carry the expected headers."""
 
@@ -83,6 +127,28 @@ def test_call_with_unmet_header() -> None:
     )
 
     assert response.status_code == 200
+
+
+def test_calls_get_their_own_responses() -> None:
+    """Test that each expected call gets its own response, in order."""
+
+    fr = FriendRequest()
+
+    host = fr.expect.host("example.com")
+    host.post("/token").with_response(status=201, body={"token": "abc"})
+    host.get("/profile").with_response(status=404, body={"error": "gone"})
+    host.delete("/token")
+
+    token = fr.post("https://example.com/token")
+    profile = fr.get("https://example.com/profile")
+    deleted = fr.delete("https://example.com/token")
+
+    assert (token.status_code, token.json()) == (201, {"token": "abc"})
+    assert (profile.status_code, profile.json()) == (404, {"error": "gone"})
+    assert (deleted.status_code, deleted.content) == (200, b"")
+
+    with raises(fr.HTTPError):
+        profile.raise_for_status()
 
 
 def test_calls_in_order() -> None:
@@ -249,3 +315,16 @@ def test_patched_over_requests() -> None:
 
     assert ex.value.problem == "expected header 'Authorization' but saw none"
     assert response.status_code == 200
+
+
+def test_unexpected_request_does_not_use_up_response() -> None:
+    """Test that a failed request leaves the expected call's response to be given."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").get("/a").with_response(body={"a": 1})
+
+    with raises(UnexpectedRequest):
+        fr.get("https://example.com/b")
+
+    assert fr.get("https://example.com/a").json() == {"a": 1}
