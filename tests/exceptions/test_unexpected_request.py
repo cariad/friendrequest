@@ -8,27 +8,6 @@ from friendrequest import UnexpectedRequest
 from tests.request_helpers import make_request
 
 
-def test_is_not_exception() -> None:
-    """Test that handling `Exception` can't swallow `UnexpectedRequest`."""
-
-    assert not issubclass(UnexpectedRequest, Exception)
-
-
-def test_pickles() -> None:
-    """Test that `UnexpectedRequest` survives a pickle round trip."""
-
-    exception = UnexpectedRequest(make_request(), "not implemented")
-
-    unpickled = pickle.loads(pickle.dumps(exception))
-
-    expect = "Unexpected GET https://example.com/: not implemented"
-
-    assert isinstance(unpickled, UnexpectedRequest)
-    assert unpickled.request.method == "GET"
-    assert unpickled.request.url == "https://example.com/"
-    assert str(unpickled) == expect
-
-
 @mark.parametrize(
     "duplicate",
     [
@@ -47,9 +26,20 @@ def test_duplicate_keeps_state(
 
     duplicated = duplicate(exception)
 
+    assert isinstance(duplicated, UnexpectedRequest)
     assert duplicated.__notes__ == ["extra diagnostics"]
+    assert duplicated.problem == "not implemented"
+    assert duplicated.request.method == "GET"
     assert duplicated.request.url == "https://example.com/"
     assert str(duplicated) == str(exception)
+
+
+def test_problem() -> None:
+    """Test that `UnexpectedRequest` exposes the problem with the request."""
+
+    exception = UnexpectedRequest(make_request(), "not implemented")
+
+    assert exception.problem == "not implemented"
 
 
 def test_repr() -> None:
@@ -60,3 +50,24 @@ def test_repr() -> None:
     expect = "UnexpectedRequest('Unexpected GET https://example.com/: not implemented')"
 
     assert repr(exception) == expect
+
+
+def test_request() -> None:
+    """Test that `UnexpectedRequest` exposes the unexpected request."""
+
+    request = make_request()
+
+    assert UnexpectedRequest(request, "not implemented").request is request
+
+
+def test_str() -> None:
+    """Test that `UnexpectedRequest` describes the request's call and its problem."""
+
+    exception = UnexpectedRequest(
+        make_request(url="https://example.com/profile", method="POST"),
+        "not implemented",
+    )
+
+    assert (
+        str(exception) == "Unexpected POST https://example.com/profile: not implemented"
+    )

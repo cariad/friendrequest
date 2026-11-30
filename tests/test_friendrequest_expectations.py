@@ -6,8 +6,140 @@ from pytest import raises
 from friendrequest import FriendRequest, UnexpectedRequest
 
 
+def test_basic_auth_header_is_seen() -> None:
+    """Test that HTTP Basic authentication meets an expected header."""
+
+    fr = FriendRequest()
+
+    fr.expect.header("Authorization", "Basic dTpw")
+    fr.expect.host("example.com").call("GET", "/profile")
+
+    response = fr.get("https://example.com/profile", auth=("u", "p"))
+
+    assert response.status_code == 200
+
+
+def test_call() -> None:
+    """Test that an expected call gets an empty 200 response."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").call("get", "/profile")
+
+    response = fr.get("https://example.com/profile")
+
+    assert response.status_code == 200
+    assert response.url == "https://example.com/profile"
+    assert response.request.method == "GET"
+
+
+def test_call_made_twice() -> None:
+    """Test that an expected call can't be made more times than it's expected."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").call("GET", "/profile")
+
+    fr.get("https://example.com/profile")
+
+    with raises(UnexpectedRequest) as ex:
+        fr.get("https://example.com/profile")
+
+    expect = "Unexpected GET https://example.com/profile: no more calls expected"
+
+    assert str(ex.value) == expect
+
+
+def test_call_to_other_host() -> None:
+    """Test that a call expected of one host isn't expected of another."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").call("GET", "/profile")
+
+    with raises(UnexpectedRequest) as ex:
+        fr.get("https://example.org/profile")
+
+    assert ex.value.problem == "expected GET https://example.com/profile next"
+
+
+def test_call_with_unmet_header() -> None:
+    """Test that an expected call must still carry the expected headers."""
+
+    fr = FriendRequest()
+
+    fr.expect.header("Authorization", "my-api-key")
+    fr.expect.host("example.com").call("GET", "/profile")
+
+    with raises(UnexpectedRequest) as ex:
+        fr.get("https://example.com/profile")
+
+    assert ex.value.problem == "expected header 'Authorization' but saw none"
+
+    # The failed request didn't use up the expected call.
+    response = fr.get(
+        "https://example.com/profile",
+        headers={"Authorization": "my-api-key"},
+    )
+
+    assert response.status_code == 200
+
+
+def test_calls_in_order() -> None:
+    """Test that expected calls can be made in the order that they're expected."""
+
+    fr = FriendRequest()
+
+    host = fr.expect.host("example.com")
+    host.call("GET", "/a")
+    host.call("GET", "/b")
+    host.call("GET", "/a")
+
+    assert fr.get("https://example.com/a").url == "https://example.com/a"
+    assert fr.get("https://example.com/b").url == "https://example.com/b"
+    assert fr.get("https://example.com/a").url == "https://example.com/a"
+
+
+def test_calls_in_order_across_hosts_and_methods() -> None:
+    """Test that expected calls are ordered across every host and method."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").call("POST", "/token")
+    fr.expect.host("example.org").call("GET", "/profile")
+    fr.expect.host("example.com").call("DELETE", "/token")
+
+    with raises(UnexpectedRequest) as ex:
+        fr.get("https://example.org/profile")
+
+    assert ex.value.problem == "expected POST https://example.com/token next"
+
+    assert fr.post("https://example.com/token").status_code == 200
+    assert fr.get("https://example.org/profile").status_code == 200
+    assert fr.delete("https://example.com/token").status_code == 200
+
+
+def test_calls_out_of_order() -> None:
+    """Test that expected calls can't be made out of order."""
+
+    fr = FriendRequest()
+
+    host = fr.expect.host("example.com")
+    host.call("GET", "/a")
+    host.call("GET", "/b")
+
+    with raises(UnexpectedRequest) as ex:
+        fr.get("https://example.com/b")
+
+    assert ex.value.problem == "expected GET https://example.com/a next"
+
+    # The failed request didn't use up either expected call.
+    assert fr.get("https://example.com/a").status_code == 200
+    assert fr.get("https://example.com/b").status_code == 200
+
+
 def test_global_and_host_headers() -> None:
-    """Test a request must carry both the global and host-specific headers."""
+    """Test that a request must carry both the global and host-specific headers."""
 
     fr = FriendRequest()
 
@@ -27,7 +159,7 @@ def test_global_and_host_headers() -> None:
 
 
 def test_global_header() -> None:
-    """Test a global header is missed."""
+    """Test that a request must carry a global header."""
 
     fr = FriendRequest()
 
@@ -36,91 +168,52 @@ def test_global_header() -> None:
     with raises(UnexpectedRequest) as ex:
         fr.get("https://example.com", headers={"Accept": "application/json"})
 
-    expect = (
-        "Unexpected GET https://example.com/: "
-        "expected header 'Authorization' but saw 'Accept'"
-    )
-
-    assert str(ex.value) == expect
+    assert ex.value.problem == "expected header 'Authorization' but saw 'Accept'"
 
 
-def test_global_header_with_wrong_value() -> None:
-    """Test a global header with the wrong value is reported."""
+def test_headers_alone_do_not_expect_a_request() -> None:
+    """Test that meeting the expected headers doesn't make a request expected."""
 
     fr = FriendRequest()
 
     fr.expect.header("Authorization", "my-api-key")
 
     with raises(UnexpectedRequest) as ex:
-        fr.post(
-            "https://example.com",
-            headers={"Authorization": "old-api-key"},
-            json={"name": "Cariad"},
-        )
+        fr.get("https://example.com", headers={"Authorization": "my-api-key"})
 
-    expect = (
-        "Unexpected POST https://example.com/: "
-        "expected header 'Authorization' value 'my-api-key' but saw 'old-api-key'"
-    )
-
-    assert str(ex.value) == expect
-
-
-def test_host_header() -> None:
-    """Test a host-specific header is missed."""
-
-    fr = FriendRequest()
-
-    fr.expect.host("example.com").header("Authorization", "my-api-key")
-
-    with raises(UnexpectedRequest) as ex:
-        fr.get("https://example.com")
-
-    expect = (
-        "Unexpected GET https://example.com/: "
-        "expected header 'Authorization' but saw none"
-    )
-
-    assert str(ex.value) == expect
+    assert ex.value.problem == "no more calls expected"
 
 
 def test_host_header_met() -> None:
-    """Test a request that carries its host's header passes the header check."""
+    """Test that a request that carries its host's header is expected."""
 
     fr = FriendRequest()
 
-    fr.expect.host("example.com").header("Authorization", "my-api-key")
+    host = fr.expect.host("example.com")
+    host.header("Authorization", "my-api-key")
+    host.call("GET", "/profile")
 
-    with raises(UnexpectedRequest) as ex:
-        fr.get(
-            "https://EXAMPLE.com:8443/profile",
-            headers={"authorization": "my-api-key"},
-        )
+    response = fr.get(
+        "https://EXAMPLE.com/profile",
+        headers={"authorization": "my-api-key"},
+    )
 
-    # Requests can't be expected individually yet, so this is as far as a request
-    # that meets its header expectations can get.
-    expect = "Unexpected GET https://example.com:8443/profile: no matching expectation"
-
-    assert str(ex.value) == expect
+    assert response.status_code == 200
 
 
 def test_host_header_not_expected_of_other_hosts() -> None:
-    """Test a host-specific header isn't expected of requests to other hosts."""
+    """Test that a host-specific header isn't expected of requests to other hosts."""
 
     fr = FriendRequest()
 
     fr.expect.host("example.com").header("Authorization", "my-api-key")
+    fr.expect.host("example.org").call("GET", "/profile")
 
-    with raises(UnexpectedRequest) as ex:
-        fr.get("https://example.org")
-
-    expect = "Unexpected GET https://example.org/: no matching expectation"
-
-    assert str(ex.value) == expect
+    assert fr.get("https://example.org/profile").status_code == 200
 
 
 def test_host_header_overrides_global_header() -> None:
-    """Test a host-specific header value replaces the global value for that host."""
+    """Test that a host-specific header value replaces the global value for a host."""
 
     fr = FriendRequest()
 
@@ -131,32 +224,28 @@ def test_host_header_overrides_global_header() -> None:
         fr.get("https://example.com", headers={"Authorization": "my-api-key"})
 
     expect = (
-        "Unexpected GET https://example.com/: "
         "expected header 'Authorization' value 'my-example-key' but saw 'my-api-key'"
     )
 
-    assert str(ex.value) == expect
+    assert ex.value.problem == expect
 
 
 def test_patched_over_requests() -> None:
-    """Test expectations are held when patched over a module's `requests`."""
+    """Test that expectations are held when patched over a module's `requests`."""
 
     fr = FriendRequest()
 
     fr.expect.host("example.com").header("Authorization", "my-api-key")
+    fr.expect.host("example.com").call("GET", "/profile")
 
-    with (
-        patch(f"{__name__}.requests", fr),
-        raises(UnexpectedRequest) as ex,
-    ):
-        requests.get(
+    with patch(f"{__name__}.requests", fr):
+        with raises(UnexpectedRequest) as ex:
+            requests.get("https://example.com/profile")
+
+        response = requests.get(
             "https://example.com/profile",
-            headers={"Accept": "application/json"},
+            headers={"Authorization": "my-api-key"},
         )
 
-    expect = (
-        "Unexpected GET https://example.com/profile: "
-        "expected header 'Authorization' but saw 'Accept'"
-    )
-
-    assert str(ex.value) == expect
+    assert ex.value.problem == "expected header 'Authorization' but saw none"
+    assert response.status_code == 200

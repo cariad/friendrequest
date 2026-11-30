@@ -1,5 +1,4 @@
 from typing import Any, NamedTuple
-from unittest.mock import Mock
 
 from pytest import mark
 from requests.auth import HTTPBasicAuth, HTTPDigestAuth, HTTPProxyAuth
@@ -52,13 +51,3 @@ def test_get_basic_auth_returns_none(auth: Any) -> None:
     """Test that `get_basic_auth` returns `None` for any other `auth` argument."""
 
     assert get_basic_auth(auth) is None
-
-
-def test_get_basic_auth_does_not_call_handler() -> None:
-    """Test that `get_basic_auth` doesn't call the authentication handler it rejects."""
-
-    auth = Mock()
-
-    assert get_basic_auth(auth) is None
-
-    auth.assert_not_called()

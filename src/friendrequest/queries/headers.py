@@ -2,31 +2,28 @@ from collections.abc import Mapping
 
 from requests import PreparedRequest
 
-from ..exceptions import UnexpectedRequest
-from ..headers import normalise_header_name, normalise_header_value
+from ..headers import normalise_header_value
 
 
-def assert_headers_are_expected(
+def get_header_problems(
     request: PreparedRequest,
-    headers: Mapping[str, str | bytes],
-) -> None:
+    headers: Mapping[str, str],
+) -> list[str]:
     """
-    Assert that a request's headers are expected.
+    Get the problems with a request's headers.
 
     Args:
         request: Request to interrogate.
         headers: Headers to expect.
 
-    Raises:
-        UnexpectedRequest: The request is unexpected.
+    Returns:
+        Human-readable problems in expectation order, or an empty list if the request's
+        headers are expected.
     """
 
     problems: list[str] = []
 
     for expect_name, expect_value in headers.items():
-        expect_name = normalise_header_name(expect_name)
-        expect_value = normalise_header_value(expect_value)
-
         try:
             actual_value = normalise_header_value(request.headers[expect_name])
         except KeyError:
@@ -42,5 +39,4 @@ def assert_headers_are_expected(
             f"but saw {actual_value!r}",
         )
 
-    if problems:
-        raise UnexpectedRequest(request, "; ".join(problems))
+    return problems

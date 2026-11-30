@@ -1,7 +1,9 @@
-from .headers import assert_headers_are_expected
+from .call import get_call_problems
+from .headers import get_header_problems
 from .request import assert_request_is_expected
 
 __all__ = [
-    "assert_headers_are_expected",
     "assert_request_is_expected",
+    "get_call_problems",
+    "get_header_problems",
 ]

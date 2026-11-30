@@ -36,6 +36,12 @@ class UnexpectedRequest(BaseException):
         return f"Unexpected {self._request.method} {self._request.url}: {self._problem}"
 
     @property
+    def problem(self) -> str:
+        """Human-readable problem with the request."""
+
+        return self._problem
+
+    @property
     def request(self) -> requests.PreparedRequest:
         """The unexpected request."""
 

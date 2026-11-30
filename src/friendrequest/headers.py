@@ -1,34 +1,12 @@
-from typing import TypeVar
-
-T = TypeVar("T")
-
-
-def normalise_header_name(name: object) -> str:
+def normalise_header_value(value: str | bytes) -> str:
     """
-    Normalise a header name.
-
-    Args:
-        name: Header name.
-
-    Returns:
-        Normalised header name.
-    """
-
-    if isinstance(name, bytes):
-        return name.decode("latin-1")
-
-    return str(name)
-
-
-def normalise_header_value(value: bytes | T) -> str | T:
-    """
-    Normalise a header value.
+    Normalise a header value to a string.
 
     Args:
         value: Header value.
 
     Returns:
-        Normalised header value.
+        The header value, with bytes decoded as Latin-1 like `requests` does.
     """
 
     if isinstance(value, bytes):

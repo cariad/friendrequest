@@ -99,8 +99,26 @@ def test_prepare_request_passes_data() -> None:
     assert request.body == "d=1"
 
 
-def test_prepare_request_raises_for_unpreparable_request() -> None:
+@mark.parametrize(
+    ("url", "kwargs", "error_type"),
+    [
+        ("example.com", {}, requests.exceptions.MissingSchema),
+        ("https://", {}, requests.exceptions.InvalidURL),
+        (
+            "https://example.com",
+            {"headers": {"X": 1}},
+            requests.exceptions.InvalidHeader,
+        ),
+        ("https://example.com", {"json": object()}, TypeError),
+        ("https://example.com", {"hooks": {"invalid": lambda r: r}}, ValueError),
+    ],
+)
+def test_prepare_request_raises_for_unpreparable_request(
+    url: str,
+    kwargs: dict[str, Any],
+    error_type: type[Exception],
+) -> None:
     """Test that `prepare_request` raises the error that `requests` would."""
 
-    with raises(requests.exceptions.MissingSchema):
-        prepare_request("GET", "example.com")
+    with raises(error_type):
+        prepare_request("GET", url, **kwargs)
