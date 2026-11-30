@@ -3,8 +3,10 @@ from typing import Any
 import requests
 
 from .exceptions import UnexpectedRequest
-from .global_expectations import GlobalExpectations
+from .expectations import GlobalExpectations
+from .queries import assert_request_is_expected
 from .request import prepare_request
+from .rules import GlobalRules
 
 _UNSUPPORTED = {
     "adapters",
@@ -67,7 +69,10 @@ class FriendRequest:
     def __init__(self) -> None:
         """Initialise the `FriendRequest`."""
 
-        self._expect = GlobalExpectations()
+        self._rules = GlobalRules()
+        """Rules to hold every request to."""
+
+        self._expect = GlobalExpectations(self._rules)
         """Expectations of every request."""
 
     def delete(
@@ -296,7 +301,7 @@ class FriendRequest:
         """
 
         request = prepare_request(method, url, **kwargs)
-        self._expect.assert_request(request)
+        assert_request_is_expected(request, self._rules)
 
         # Requests can't be expected individually yet, so every request is still
         # unexpected.
