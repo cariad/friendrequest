@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from requests import PreparedRequest
 
 from ..rules import GlobalRules
@@ -19,5 +21,7 @@ def assert_request_is_expected(
         UnexpectedRequest: The request is unexpected.
     """
 
-    headers = rules.gather_headers()
+    url_parts = urlsplit(request.url)
+    host = str(url_parts.hostname)
+    headers = rules.gather_headers(host)
     assert_headers_are_expected(request, headers)
