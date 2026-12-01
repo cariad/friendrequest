@@ -5,6 +5,7 @@ import requests
 from pytest import mark, raises
 
 from friendrequest import FriendRequest, UnexpectedRequest
+from friendrequest.exceptions import AmbiguousHost
 
 
 def test_basic_auth_header_is_seen() -> None:
@@ -198,6 +199,41 @@ def test_call_with_unmet_params() -> None:
     assert str(ex.value) == expect
 
 
+def test_call_without_host() -> None:
+    """Test that a call expected without a host is expected of the only host."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("api.bunny.net")
+    fr.expect.get("/dnszone/123").with_response(json={"foo": "bar"})
+
+    response = fr.get("https://api.bunny.net/dnszone/123")
+
+    assert response.status_code == 200
+    assert response.json() == {"foo": "bar"}
+
+
+def test_call_without_host_must_carry_host_header() -> None:
+    """Test that a call expected without a host must carry its host's headers."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").header("Authorization", "my-api-key")
+    fr.expect.get("/profile")
+
+    with raises(UnexpectedRequest) as ex:
+        fr.get("https://example.com/profile")
+
+    assert ex.value.problem == "expected header 'Authorization' but saw none"
+
+    response = fr.get(
+        "https://example.com/profile",
+        headers={"Authorization": "my-api-key"},
+    )
+
+    assert response.status_code == 200
+
+
 def test_calls_get_their_own_responses() -> None:
     """Test that each expected call gets its own response, in order."""
 
@@ -317,6 +353,27 @@ def test_headers_alone_do_not_expect_a_request() -> None:
         fr.get("https://example.com", headers={"Authorization": "my-api-key"})
 
     assert ex.value.problem == "no more calls expected"
+
+
+def test_host_after_call_without_host_is_made() -> None:
+    """Test that no other host can be added even after the call without one is made."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com")
+    fr.expect.get("/a")
+
+    assert fr.get("https://example.com/a").status_code == 200
+
+    with raises(AmbiguousHost) as ex:
+        fr.expect.host("example.org")
+
+    expect = (
+        "can't expect host 'example.org' because a call without a host made "
+        "'example.com' the only host"
+    )
+
+    assert str(ex.value) == expect
 
 
 def test_host_header_met() -> None:

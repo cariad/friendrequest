@@ -19,6 +19,12 @@ class GlobalRules:
     hosts: CaseInsensitiveDict[HostRules] = field(default_factory=CaseInsensitiveDict)
     """Rules for requests to specific hosts."""
 
+    hosts_locked: bool = False
+    """
+    Whether a call has been expected without a host. No host can be added once one
+    has, so that the call's host can't become ambiguous.
+    """
+
     def gather_headers(self, host: str) -> CaseInsensitiveDict[str]:
         """
         Gather the expected headers for requests to a host.

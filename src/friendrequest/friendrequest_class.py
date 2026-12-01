@@ -39,14 +39,13 @@ class FriendRequest:
         requests = FriendRequest()
 
         requests.expect.header("Authorization", "my-api-key")
+        requests.expect.host("example.com")
 
-        example_com = requests.expect.host("example.com")
-
-        example_com.get("/me").with_response(
+        requests.expect.get("/me").with_response(
             json={"name": "Alice"},
         )
 
-        example_com.get("/friends", params={"page": 2}).with_response(
+        requests.expect.get("/friends", params={"page": 2}).with_response(
             json=[{"name": "Bob"}],
         )
 
