@@ -4,20 +4,62 @@ from pytest import mark, raises
 from friendrequest.call import Call
 from friendrequest.expectations import CallExpectations, HostExpectations
 from friendrequest.expected_response import ExpectedResponse
+from friendrequest.params import Params
 from friendrequest.rules import GlobalRules
 
 
 @mark.parametrize(
-    ("name", "method", "path", "expect"),
+    ("name", "method", "path", "params", "expect"),
     [
-        ("example.com", "GET", "/profile", Call("GET", "https://example.com/profile")),
-        ("example.com", "post", "/", Call("POST", "https://example.com/")),
-        ("EXAMPLE.com", "GET", "/Profile", Call("GET", "https://example.com/Profile")),
+        (
+            "example.com",
+            "GET",
+            "/a",
+            None,
+            Call("GET", "https://example.com/a"),
+        ),
+        (
+            "example.com",
+            "post",
+            "/",
+            None,
+            Call("POST", "https://example.com/"),
+        ),
+        (
+            "EXAMPLE.com",
+            "GET",
+            "/A",
+            None,
+            Call("GET", "https://example.com/A"),
+        ),
+        (
+            "example.com",
+            "GET",
+            "/a",
+            {},
+            Call("GET", "https://example.com/a"),
+        ),
         (
             "example.com",
             "GET",
             "/a b?c=d",
+            None,
             Call("GET", "https://example.com/a%20b?c=d"),
+        ),
+        (
+            "example.com",
+            "GET",
+            "/a",
+            {"b": "c d", "e": 1, "f": 1.5, "g": ["h", 2]},
+            Call("GET", "https://example.com/a?b=c+d&e=1&f=1.5&g=h&g=2"),
+        ),
+        # Query parameters add to any in the path, like a request's do.
+        (
+            "example.com",
+            "GET",
+            "/a?b=c",
+            {"b": "d", "e": "f"},
+            Call("GET", "https://example.com/a?b=c&b=d&e=f"),
         ),
     ],
 )
@@ -25,13 +67,14 @@ def test_call_normalises_method_and_url(
     name: str,
     method: str,
     path: str,
+    params: Params | None,
     expect: Call,
 ) -> None:
     """Test that an expected call is normalised like a request's call."""
 
     rules = GlobalRules()
 
-    HostExpectations(name, rules).call(method, path)
+    HostExpectations(name, rules).call(method, path, params=params)
 
     assert rules.calls == [expect]
 
@@ -182,11 +225,18 @@ def test_method_function_expects_call(function: str) -> None:
     """Test that each HTTP method function expects a call with its method."""
 
     rules = GlobalRules()
+    host = HostExpectations("example.com", rules)
 
-    expectations = getattr(HostExpectations("example.com", rules), function)("/a")
+    expectations = getattr(host, function)("/a", params={"b": "c"})
 
     assert isinstance(expectations, CallExpectations)
-    assert rules.calls == [Call(function.upper(), "https://example.com/a")]
+
+    assert rules.calls == [
+        Call(
+            function.upper(),
+            "https://example.com/a?b=c",
+        ),
+    ]
 
 
 def test_method_function_rejects_path_without_leading_slash() -> None:
