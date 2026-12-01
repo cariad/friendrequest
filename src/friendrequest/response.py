@@ -28,8 +28,8 @@ def make_response(
     response = requests.Response()
     response.encoding = "utf-8"
 
-    if expected.content:
-        response.headers["Content-Type"] = "application/json"
+    if expected.content_type is not None:
+        response.headers["Content-Type"] = expected.content_type
 
     response.raw = HTTPResponse(
         body=BytesIO(expected.content),
