@@ -43,11 +43,11 @@ class FriendRequest:
         example_com = requests.expect.host("example.com")
 
         example_com.get("/me").with_response(
-            body={"name": "Alice"},
+            json={"name": "Alice"},
         )
 
         example_com.get("/friends", params={"page": 2}).with_response(
-            body=[{"name": "Bob"}],
+            json=[{"name": "Bob"}],
         )
 
         with patch("my_package.my_module.requests", requests):

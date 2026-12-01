@@ -30,7 +30,7 @@ def test_with_response_defaults() -> None:
 
 
 @mark.parametrize(
-    ("body", "expect"),
+    ("json", "expect"),
     [
         ({"foo": "bar"}, b'{"foo": "bar"}'),
         ({}, b"{}"),
@@ -40,24 +40,49 @@ def test_with_response_defaults() -> None:
         ({"foo": "bär"}, b'{"foo": "b\\u00e4r"}'),
     ],
 )
-def test_with_response_encodes_body(body: Any, expect: bytes) -> None:
-    """Test that a described body is recorded as JSON."""
+def test_with_response_encodes_json(json: Any, expect: bytes) -> None:
+    """Test that a described JSON body is recorded as JSON."""
+
+    call = make_call()
+
+    CallExpectations(call).with_response(json=json)
+
+    assert call.response == ExpectedResponse(
+        content=expect,
+        content_type="application/json",
+    )
+
+
+@mark.parametrize(
+    ("body", "expect"),
+    [
+        ("foo", b"foo"),
+        ("", b""),
+        ("bär", "bär".encode()),
+        ('{"foo": "bar"}', b'{"foo": "bar"}'),
+    ],
+)
+def test_with_response_encodes_body(body: str, expect: bytes) -> None:
+    """Test that a described plain text body is recorded as UTF-8 plain text."""
 
     call = make_call()
 
     CallExpectations(call).with_response(body=body)
 
-    assert call.response == ExpectedResponse(content=expect)
+    assert call.response == ExpectedResponse(
+        content=expect,
+        content_type="text/plain; charset=utf-8",
+    )
 
 
-def test_with_response_ignores_later_changes_to_body() -> None:
-    """Test that changing a body after describing it doesn't change the response."""
+def test_with_response_ignores_later_changes_to_json() -> None:
+    """Test that changing JSON after describing it doesn't change the response."""
 
-    body = {"foo": "bar"}
+    json = {"foo": "bar"}
     call = make_call()
 
-    CallExpectations(call).with_response(body=body)
-    body["foo"] = "baz"
+    CallExpectations(call).with_response(json=json)
+    json["foo"] = "baz"
 
     assert call.response.content == b'{"foo": "bar"}'
 
@@ -73,14 +98,14 @@ def test_with_response_records_status() -> None:
 
 
 @mark.parametrize(
-    ("body", "error_type"),
+    ("json", "error_type"),
     [
         ({"foo": {1, 2}}, TypeError),
         (b"foo", TypeError),
     ],
 )
-def test_with_response_rejects_unserialisable_body(
-    body: Any,
+def test_with_response_rejects_unserialisable_json(
+    json: Any,
     error_type: type[Exception],
 ) -> None:
     """Test that a body that can't be JSON-encoded is rejected when it's described."""
@@ -88,21 +113,58 @@ def test_with_response_rejects_unserialisable_body(
     call = make_call()
 
     with raises(error_type):
-        CallExpectations(call).with_response(body=body, status=404)
+        CallExpectations(call).with_response(
+            json=json,
+            status=404,
+        )
 
     assert call.response == ExpectedResponse()
 
 
-def test_with_response_rejects_circular_body() -> None:
-    """Test that a body that refers to itself is rejected when it's described."""
+def test_with_response_rejects_circular_json() -> None:
+    """Test that a JSON body that refers to itself is rejected when it's described."""
 
-    body: dict[str, Any] = {}
-    body["self"] = body
+    json: dict[str, Any] = {}
+    json["self"] = json
     call = make_call()
 
     with raises(ValueError):
-        CallExpectations(call).with_response(body=body)
+        CallExpectations(call).with_response(json=json)
 
+    assert call.response == ExpectedResponse()
+
+
+@mark.parametrize("body", [b"foo", 1, {"foo": "bar"}])
+def test_with_response_rejects_non_string_body(body: Any) -> None:
+    """Test that a plain text body that isn't a string is rejected."""
+
+    call = make_call()
+
+    with raises(TypeError) as ex:
+        CallExpectations(call).with_response(
+            body=body,
+            status=404,
+        )
+
+    assert str(ex.value) == (
+        f"with_response `body` must be a str, not {type(body).__name__}"
+    )
+    assert call.response == ExpectedResponse()
+
+
+@mark.parametrize("json", [None, {"foo": "bar"}])
+def test_with_response_rejects_body_and_json(json: Any) -> None:
+    """Test that describing both a plain text and a JSON body is rejected."""
+
+    call = make_call()
+
+    with raises(ValueError) as ex:
+        CallExpectations(call).with_response(
+            body="foo",
+            json=json,
+        )
+
+    assert str(ex.value) == "with_response can't describe both `body` and `json`"
     assert call.response == ExpectedResponse()
 
 
@@ -113,6 +175,10 @@ def test_with_response_twice_replaces_response() -> None:
     expectations = CallExpectations(call)
 
     expectations.with_response(status=404)
-    expectations.with_response(body={"foo": "bar"})
+    expectations.with_response(json={"foo": "bar"})
 
-    assert call.response == ExpectedResponse(content=b'{"foo": "bar"}', status=200)
+    assert call.response == ExpectedResponse(
+        content=b'{"foo": "bar"}',
+        content_type="application/json",
+        status=200,
+    )

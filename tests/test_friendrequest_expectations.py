@@ -103,13 +103,28 @@ def test_call_with_response() -> None:
 
     fr.expect.host("api.bunny.net").get("/dnszone/123").with_response(
         status=200,
-        body={"foo": "bar"},
+        json={"foo": "bar"},
     )
 
     response = fr.get("https://api.bunny.net/dnszone/123")
 
     assert response.status_code == 200
     assert response.json() == {"foo": "bar"}
+    assert response.headers["Content-Type"] == "application/json"
+
+
+def test_call_with_plain_text_response() -> None:
+    """Test that an expected call gets the plain text body it's described with."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").get("/a").with_response(body="hello, wörld")
+
+    response = fr.get("https://example.com/a")
+
+    assert response.text == "hello, wörld"
+    assert response.content == "hello, wörld".encode()
+    assert response.headers["Content-Type"] == "text/plain; charset=utf-8"
 
 
 def test_call_with_response_without_arguments() -> None:
@@ -132,7 +147,7 @@ def test_call_with_stream() -> None:
 
     fr = FriendRequest()
 
-    fr.expect.host("example.com").get("/a").with_response(body={"a": 1})
+    fr.expect.host("example.com").get("/a").with_response(json={"a": 1})
 
     response = fr.get("https://example.com/a", stream=True)
 
@@ -189,8 +204,8 @@ def test_calls_get_their_own_responses() -> None:
     fr = FriendRequest()
 
     host = fr.expect.host("example.com")
-    host.post("/token").with_response(status=201, body={"token": "abc"})
-    host.get("/profile").with_response(status=404, body={"error": "gone"})
+    host.post("/token").with_response(status=201, json={"token": "abc"})
+    host.get("/profile").with_response(status=404, json={"error": "gone"})
     host.delete("/token")
 
     token = fr.post("https://example.com/token")
@@ -376,7 +391,7 @@ def test_unexpected_request_does_not_use_up_response() -> None:
 
     fr = FriendRequest()
 
-    fr.expect.host("example.com").get("/a").with_response(body={"a": 1})
+    fr.expect.host("example.com").get("/a").with_response(json={"a": 1})
 
     with raises(UnexpectedRequest):
         fr.get("https://example.com/b")

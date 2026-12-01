@@ -7,9 +7,12 @@ from tests.request_helpers import make_request
 
 
 def test_make_response_content() -> None:
-    """Test that `make_response` gives the expected content as a JSON body."""
+    """Test that `make_response` gives the expected content and content type."""
 
-    expected = ExpectedResponse(content=b'{"foo": "b\\u00e4r"}')
+    expected = ExpectedResponse(
+        content=b'{"foo": "b\\u00e4r"}',
+        content_type="application/json",
+    )
 
     response = make_response(make_request(), expected)
 
@@ -18,6 +21,31 @@ def test_make_response_content() -> None:
     assert response.json() == {"foo": "bär"}
     assert response.encoding == "utf-8"
     assert response.headers == {"content-type": "application/json"}
+
+
+def test_make_response_plain_text() -> None:
+    """Test that `make_response` gives plain text content as UTF-8 text."""
+
+    expected = ExpectedResponse(
+        content="bär".encode(),
+        content_type="text/plain; charset=utf-8",
+    )
+
+    response = make_response(make_request(), expected)
+
+    assert response.text == "bär"
+    assert response.headers == {
+        "content-type": "text/plain; charset=utf-8",
+    }
+
+
+def test_make_response_without_content_type() -> None:
+    """Test that `make_response` gives no content type when none is expected."""
+
+    response = make_response(make_request(), ExpectedResponse(content=b"foo"))
+
+    assert response.content == b"foo"
+    assert response.headers == {}
 
 
 def test_make_response_content_is_already_read() -> None:
