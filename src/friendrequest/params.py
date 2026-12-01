@@ -18,13 +18,20 @@ def split_params(url: str) -> tuple[str, dict[str, list[str]]]:
 
     Returns:
         The URL without its query, and the decoded values of each query parameter by
-        name. Values are in the order they appear, and blank values are kept.
+        name. Values are in the order they appear, and blank values are kept. Bytes
+        that aren't UTF-8 are decoded as surrogate escapes, so they stay distinct.
     """
 
     parts = urlsplit(url)
     params: dict[str, list[str]] = {}
 
-    for name, value in parse_qsl(parts.query, keep_blank_values=True):
+    pairs = parse_qsl(
+        parts.query,
+        errors="surrogateescape",
+        keep_blank_values=True,
+    )
+
+    for name, value in pairs:
         params.setdefault(name, []).append(value)
 
     return parts._replace(query="").geturl(), params

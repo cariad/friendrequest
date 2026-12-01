@@ -60,19 +60,43 @@ def test_not_next_call(method: str, url: str) -> None:
     assert get_call_problems(request, calls) == expect
 
 
-def test_param_problems() -> None:
+@mark.parametrize(
+    ("expect_url", "url", "expect"),
+    [
+        (
+            "https://example.com/a?b=1",
+            "https://example.com/a?b=2&c=3",
+            [
+                "expected query parameter 'b' value '1' but saw '2'",
+                "unexpected query parameter 'c'",
+            ],
+        ),
+        # Bytes that aren't UTF-8 don't match the replacement character.
+        (
+            "https://example.com/a?b=%EF%BF%BD",
+            "https://example.com/a?b=%FF",
+            [
+                "expected query parameter 'b' value '\ufffd' but saw '\\udcff'",
+            ],
+        ),
+    ],
+)
+def test_param_problems(expect_url: str, url: str, expect: list[str]) -> None:
     """Test that the next expected call's query parameter problems are reported."""
 
-    calls = [Call("GET", "https://example.com/a?b=1")]
-
-    request = make_request(url="https://example.com/a?b=2&c=3")
-
-    expect = [
-        "expected query parameter 'b' value '1' but saw '2'",
-        "unexpected query parameter 'c'",
+    calls = [
+        Call(
+            "GET",
+            expect_url,
+        ),
     ]
 
-    assert get_call_problems(request, calls) == expect
+    actual = get_call_problems(
+        make_request(url=url),
+        calls,
+    )
+
+    assert actual == expect
 
 
 def test_response_is_not_compared() -> None:

@@ -29,6 +29,18 @@ from friendrequest.params import split_params
             "https://example.com/a%20b#e",
             {"c": ["d"]},
         ),
+        # Bytes that aren't UTF-8 stay distinct from each other and the replacement
+        # character.
+        (
+            "https://example.com/a?b=%FF&c=%FE&d=%EF%BF%BD&%FF=e",
+            "https://example.com/a",
+            {
+                "b": ["\udcff"],
+                "c": ["\udcfe"],
+                "d": ["\ufffd"],
+                "\udcff": ["e"],
+            },
+        ),
         ("mailto:me@example.com", "mailto:me@example.com", {}),
     ],
 )
