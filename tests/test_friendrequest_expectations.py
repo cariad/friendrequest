@@ -1,7 +1,8 @@
+from typing import Any
 from unittest.mock import patch
 
 import requests
-from pytest import raises
+from pytest import mark, raises
 
 from friendrequest import FriendRequest, UnexpectedRequest
 
@@ -62,6 +63,37 @@ def test_call_to_other_host() -> None:
         fr.get("https://example.org/profile")
 
     assert ex.value.problem == "expected GET https://example.com/profile next"
+
+
+@mark.parametrize(
+    ("url", "params"),
+    [
+        (
+            "https://example.com/users",
+            {"page": 2, "tag": ["a", "b"]},
+        ),
+        (
+            "https://example.com/users",
+            {"tag": ["a", "b"], "page": "2"},
+        ),
+        (
+            "https://example.com/users?tag=a&tag=b&page=2",
+            None,
+        ),
+        (
+            "https://example.com/users?tag=a",
+            {"page": 2, "tag": "b"},
+        ),
+    ],
+)
+def test_call_with_params(url: str, params: dict[str, Any] | None) -> None:
+    """Test that a call's expected query parameters are met however they're sent."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").get("/users", params={"page": 2, "tag": ["a", "b"]})
+
+    assert fr.get(url, params=params).status_code == 200
 
 
 def test_call_with_response() -> None:
@@ -127,6 +159,28 @@ def test_call_with_unmet_header() -> None:
     )
 
     assert response.status_code == 200
+
+
+def test_call_with_unmet_params() -> None:
+    """Test that an expected call must carry exactly its expected query parameters."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").get("/users", params={"page": 2})
+
+    with raises(UnexpectedRequest) as ex:
+        fr.get(
+            "https://example.com/users",
+            params={"page": 3, "debug": "1"},
+        )
+
+    expect = (
+        "Unexpected GET https://example.com/users?page=3&debug=1: "
+        "expected query parameter 'page' value '2' but saw '3'; "
+        "unexpected query parameter 'debug'"
+    )
+
+    assert str(ex.value) == expect
 
 
 def test_calls_get_their_own_responses() -> None:

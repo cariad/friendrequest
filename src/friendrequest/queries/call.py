@@ -3,6 +3,8 @@ from collections.abc import Sequence
 from requests import PreparedRequest
 
 from ..call import Call
+from ..params import split_params
+from .params import get_param_problems
 
 
 def get_call_problems(
@@ -11,6 +13,9 @@ def get_call_problems(
 ) -> list[str]:
     """
     Get the problems with a request as the next expected call.
+
+    A request's query parameters are checked only if its method and the rest of its
+    URL are the next expected call's.
 
     Args:
         request: Request to interrogate.
@@ -26,7 +31,10 @@ def get_call_problems(
 
     expect = calls[0]
 
-    if (request.method, request.url) != (expect.method, expect.url):
+    actual_url, actual_params = split_params(str(request.url))
+    expect_url, expect_params = split_params(expect.url)
+
+    if (request.method, actual_url) != (expect.method, expect_url):
         return [f"expected {expect.method} {expect.url} next"]
 
-    return []
+    return get_param_problems(actual_params, expect_params)

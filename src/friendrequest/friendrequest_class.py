@@ -26,10 +26,6 @@ class FriendRequest:
     """
     A friendly stand-in for the `requests` module in code under test.
 
-    Important! `friendrequest` is in early development. Calls can be expected by
-    method and path only so far, and responses can be described by status and JSON
-    body only.
-
     Example:
         Create a `FriendRequest`, then patch it over the `requests` module as imported
         by the code under test.
@@ -44,8 +40,14 @@ class FriendRequest:
 
         requests.expect.header("Authorization", "my-api-key")
 
-        requests.expect.host("example.com").get("/me").with_response(
+        example_com = requests.expect.host("example.com")
+
+        example_com.get("/me").with_response(
             body={"name": "Alice"},
+        )
+
+        example_com.get("/friends", params={"page": 2}).with_response(
+            body=[{"name": "Bob"}],
         )
 
         with patch("my_package.my_module.requests", requests):
