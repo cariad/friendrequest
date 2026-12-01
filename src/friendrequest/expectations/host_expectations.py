@@ -1,13 +1,15 @@
 from urllib.parse import urlsplit
 
 from ..call import Call
+from ..exceptions import AmbiguousHost
 from ..params import Params
 from ..request import prepare_request
 from ..rules import GlobalRules, HostRules
 from .call_expectations import CallExpectations
+from .expects_calls import ExpectsCalls
 
 
-class HostExpectations:
+class HostExpectations(ExpectsCalls):
     """Expectations of requests to a specific host."""
 
     def __init__(
@@ -23,6 +25,8 @@ class HostExpectations:
             rules: Global rules to record this host's expectations in.
 
         Raises:
+            AmbiguousHost: Adding this host would make ambiguous which host that
+                existing calls are for.
             requests.RequestException: `requests` couldn't prepare a URL for the host.
             ValueError: The name isn't only a host name.
         """
@@ -31,6 +35,16 @@ class HostExpectations:
 
         if urlsplit(str(url)).hostname != name.lower():
             raise ValueError(f"expected {name!r} to be only a host name")
+
+        if rules.hosts_locked and name not in rules.hosts:
+            only = ", ".join([repr(host) for host in rules.hosts])
+
+            msg = (
+                f"can't expect host {name!r} because a call without a host made "
+                f"{only} the only host"
+            )
+
+            raise AmbiguousHost(msg)
 
         self._host_rules = rules.hosts.setdefault(name, HostRules())
         """Rules to record this host's own expectations in."""
@@ -85,90 +99,6 @@ class HostExpectations:
 
         return CallExpectations(call)
 
-    def delete(
-        self,
-        path: str,
-        *,
-        params: Params | None = None,
-    ) -> CallExpectations:
-        """
-        Expect a DELETE request call to this host, over HTTPS.
-
-        Args:
-            path: Path on this host, starting with a slash, like `/users/me`.
-            params: Query parameters to expect exactly, in any order, with any in the
-                path. A sequence of values repeats a parameter.
-
-        Returns:
-            The call's expectations.
-
-        Raises:
-            requests.RequestException: `requests` couldn't prepare the call's URL.
-            ValueError: The path doesn't start with a slash.
-        """
-
-        return self.call(
-            "DELETE",
-            path,
-            params=params,
-        )
-
-    def get(
-        self,
-        path: str,
-        *,
-        params: Params | None = None,
-    ) -> CallExpectations:
-        """
-        Expect a GET request call to this host, over HTTPS.
-
-        Args:
-            path: Path on this host, starting with a slash, like `/users/me`.
-            params: Query parameters to expect exactly, in any order, with any in the
-                path. A sequence of values repeats a parameter.
-
-        Returns:
-            The call's expectations.
-
-        Raises:
-            requests.RequestException: `requests` couldn't prepare the call's URL.
-            ValueError: The path doesn't start with a slash.
-        """
-
-        return self.call(
-            "GET",
-            path,
-            params=params,
-        )
-
-    def head(
-        self,
-        path: str,
-        *,
-        params: Params | None = None,
-    ) -> CallExpectations:
-        """
-        Expect a HEAD request call to this host, over HTTPS.
-
-        Args:
-            path: Path on this host, starting with a slash, like `/users/me`.
-            params: Query parameters to expect exactly, in any order, with any in the
-                path. A sequence of values repeats a parameter.
-
-        Returns:
-            The call's expectations.
-
-        Raises:
-            requests.RequestException: `requests` couldn't prepare the call's URL.
-            ValueError: The path doesn't start with a slash.
-        """
-
-        return self.call(
-            "HEAD",
-            path,
-            params=params,
-        )
-
     def header(self, name: str, value: str) -> None:
         """
         Expect a header on every request to this host.
@@ -179,115 +109,3 @@ class HostExpectations:
         """
 
         self._host_rules.headers[name] = value
-
-    def options(
-        self,
-        path: str,
-        *,
-        params: Params | None = None,
-    ) -> CallExpectations:
-        """
-        Expect an OPTIONS request call to this host, over HTTPS.
-
-        Args:
-            path: Path on this host, starting with a slash, like `/users/me`.
-            params: Query parameters to expect exactly, in any order, with any in the
-                path. A sequence of values repeats a parameter.
-
-        Returns:
-            The call's expectations.
-
-        Raises:
-            requests.RequestException: `requests` couldn't prepare the call's URL.
-            ValueError: The path doesn't start with a slash.
-        """
-
-        return self.call(
-            "OPTIONS",
-            path,
-            params=params,
-        )
-
-    def patch(
-        self,
-        path: str,
-        *,
-        params: Params | None = None,
-    ) -> CallExpectations:
-        """
-        Expect a PATCH request call to this host, over HTTPS.
-
-        Args:
-            path: Path on this host, starting with a slash, like `/users/me`.
-            params: Query parameters to expect exactly, in any order, with any in the
-                path. A sequence of values repeats a parameter.
-
-        Returns:
-            The call's expectations.
-
-        Raises:
-            requests.RequestException: `requests` couldn't prepare the call's URL.
-            ValueError: The path doesn't start with a slash.
-        """
-
-        return self.call(
-            "PATCH",
-            path,
-            params=params,
-        )
-
-    def post(
-        self,
-        path: str,
-        *,
-        params: Params | None = None,
-    ) -> CallExpectations:
-        """
-        Expect a POST request call to this host, over HTTPS.
-
-        Args:
-            path: Path on this host, starting with a slash, like `/users/me`.
-            params: Query parameters to expect exactly, in any order, with any in the
-                path. A sequence of values repeats a parameter.
-
-        Returns:
-            The call's expectations.
-
-        Raises:
-            requests.RequestException: `requests` couldn't prepare the call's URL.
-            ValueError: The path doesn't start with a slash.
-        """
-
-        return self.call(
-            "POST",
-            path,
-            params=params,
-        )
-
-    def put(
-        self,
-        path: str,
-        *,
-        params: Params | None = None,
-    ) -> CallExpectations:
-        """
-        Expect a PUT request call to this host, over HTTPS.
-
-        Args:
-            path: Path on this host, starting with a slash, like `/users/me`.
-            params: Query parameters to expect exactly, in any order, with any in the
-                path. A sequence of values repeats a parameter.
-
-        Returns:
-            The call's expectations.
-
-        Raises:
-            requests.RequestException: `requests` couldn't prepare the call's URL.
-            ValueError: The path doesn't start with a slash.
-        """
-
-        return self.call(
-            "PUT",
-            path,
-            params=params,
-        )
