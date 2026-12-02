@@ -1,4 +1,5 @@
 from typing import Any
+from urllib.parse import urlsplit
 
 import requests
 
@@ -304,8 +305,15 @@ class FriendRequest:
 
         call = self._rules.calls.pop(0)
 
+        expected = call.response
+
+        if expected is None:
+            host = urlsplit(str(request.url)).hostname or ""
+            expected = self._rules.gather_response(host)
+
         return make_response(
             request,
-            call.response,
+            expected,
+            described=call.response is not None,
             stream=bool(kwargs.get("stream")),
         )

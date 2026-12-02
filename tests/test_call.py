@@ -5,9 +5,9 @@ from friendrequest.expected_response import ExpectedResponse
 
 
 def test_response_defaults() -> None:
-    """Test that a call gets the default response unless it's given one."""
+    """Test that a call describes no response unless it's given one."""
 
-    assert Call("GET", "https://example.com/").response == ExpectedResponse()
+    assert Call("GET", "https://example.com/").response is None
 
 
 def test_response_is_compared() -> None:

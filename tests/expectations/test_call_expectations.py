@@ -19,13 +19,12 @@ def make_call() -> Call:
 
 
 def test_with_response_defaults() -> None:
-    """Test that a response described with no arguments is the default response."""
+    """Test that a response described with no arguments is a 200 with no body."""
 
     call = make_call()
 
     CallExpectations(call).with_response()
 
-    assert call == make_call()
     assert call.response == ExpectedResponse(content=b"", status=200)
 
 
@@ -84,7 +83,14 @@ def test_with_response_ignores_later_changes_to_json() -> None:
     CallExpectations(call).with_response(json=json)
     json["foo"] = "baz"
 
-    assert call.response.content == b'{"foo": "bar"}'
+    actual = call.response
+
+    expect = ExpectedResponse(
+        content=b'{"foo": "bar"}',
+        content_type="application/json",
+    )
+
+    assert actual == expect
 
 
 def test_with_response_records_status() -> None:
@@ -118,7 +124,7 @@ def test_with_response_rejects_unserialisable_json(
             status=404,
         )
 
-    assert call.response == ExpectedResponse()
+    assert call.response is None
 
 
 def test_with_response_rejects_circular_json() -> None:
@@ -131,7 +137,7 @@ def test_with_response_rejects_circular_json() -> None:
     with raises(ValueError):
         CallExpectations(call).with_response(json=json)
 
-    assert call.response == ExpectedResponse()
+    assert call.response is None
 
 
 @mark.parametrize("body", [b"foo", 1, {"foo": "bar"}])
@@ -149,7 +155,7 @@ def test_with_response_rejects_non_string_body(body: Any) -> None:
     assert str(ex.value) == (
         f"with_response `body` must be a str, not {type(body).__name__}"
     )
-    assert call.response == ExpectedResponse()
+    assert call.response is None
 
 
 @mark.parametrize("json", [None, {"foo": "bar"}])
@@ -165,7 +171,7 @@ def test_with_response_rejects_body_and_json(json: Any) -> None:
         )
 
     assert str(ex.value) == "with_response can't describe both `body` and `json`"
-    assert call.response == ExpectedResponse()
+    assert call.response is None
 
 
 def test_with_response_twice_replaces_response() -> None:
@@ -182,3 +188,67 @@ def test_with_response_twice_replaces_response() -> None:
         content_type="application/json",
         status=200,
     )
+
+
+@mark.parametrize("status", [100, 101, 199, 204, 304])
+@mark.parametrize(
+    "described",
+    [
+        {"body": "foo"},
+        {"json": {}},
+        {"json": None},
+    ],
+)
+def test_with_response_rejects_body_for_status_without_one(
+    status: int,
+    described: dict[str, Any],
+) -> None:
+    """Test that a body is rejected for a status that HTTP gives no body."""
+
+    call = make_call()
+
+    with raises(ValueError) as ex:
+        CallExpectations(call).with_response(status=status, **described)
+
+    actual = str(ex.value)
+
+    expect = f"with_response can't describe a body because a {status} response has none"
+
+    assert actual == expect
+    assert call.response is None
+
+
+@mark.parametrize("status", [100, 204, 304])
+@mark.parametrize("described", [{}, {"body": ""}])
+def test_with_response_accepts_status_without_body(
+    status: int,
+    described: dict[str, Any],
+) -> None:
+    """Test that a status that HTTP gives no body is accepted with no body."""
+
+    call = make_call()
+
+    CallExpectations(call).with_response(status=status, **described)
+
+    assert call.response is not None
+    assert call.response.content == b""
+    assert call.response.status == status
+
+
+@mark.parametrize("status", [200, 201, 203, 205, 206, 300, 303, 305, 404, 500])
+def test_with_response_accepts_body_for_other_statuses(status: int) -> None:
+    """Test that a body is accepted for every status that can have one."""
+
+    call = make_call()
+
+    CallExpectations(call).with_response(json={}, status=status)
+
+    actual = call.response
+
+    expect = ExpectedResponse(
+        content=b"{}",
+        content_type="application/json",
+        status=status,
+    )
+
+    assert actual == expect

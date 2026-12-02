@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from requests.structures import CaseInsensitiveDict
 
 from ..call import Call
+from ..expected_response import ExpectedResponse
 from .host_rules import HostRules
 
 
@@ -25,6 +26,13 @@ class GlobalRules:
     has, so that the call's host can't become ambiguous.
     """
 
+    response: ExpectedResponse | None = None
+    """
+    The default response for calls that don't set their own with `with_response`.
+
+    `None` means no default has been set, so those calls get an empty response.
+    """
+
     def gather_headers(self, host: str) -> CaseInsensitiveDict[str]:
         """
         Gather the expected headers for requests to a host.
@@ -42,3 +50,25 @@ class GlobalRules:
             headers.update(host_rules.headers)
 
         return headers
+
+    def gather_response(self, host: str) -> ExpectedResponse:
+        """
+        Get the default response for calls to a host.
+
+        Args:
+            host: Case-insensitive host name.
+
+        Returns:
+            The host's default response if it has one. If not, the global default.
+            If there's no global default either, an empty response.
+        """
+
+        host_rules = self.hosts.get(host)
+
+        if host_rules and host_rules.response is not None:
+            return host_rules.response
+
+        if self.response is not None:
+            return self.response
+
+        return ExpectedResponse()

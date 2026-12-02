@@ -3,6 +3,7 @@ from pytest import mark, raises
 from friendrequest.call import Call
 from friendrequest.exceptions import AmbiguousHost
 from friendrequest.expectations import GlobalExpectations
+from friendrequest.expected_response import ExpectedResponse
 from friendrequest.rules import GlobalRules
 
 
@@ -162,3 +163,71 @@ def test_host_rejects_invalid_name_after_call(name: str) -> None:
 
     assert str(ex.value) == f"expected {name!r} to be only a host name"
     assert list(rules.hosts) == ["example.com"]
+
+
+def test_default_response_records_json() -> None:
+    """Test that a default JSON response is recorded in these rules only."""
+
+    rules = GlobalRules()
+
+    GlobalExpectations(rules).default_response(json={})
+
+    actual = rules.response
+
+    expect = ExpectedResponse(
+        content=b"{}",
+        content_type="application/json",
+    )
+
+    assert actual == expect
+    assert rules.hosts == {}
+
+
+def test_default_response_records_body() -> None:
+    """Test that a default plain text response is recorded."""
+
+    rules = GlobalRules()
+
+    GlobalExpectations(rules).default_response(body="foo")
+
+    actual = rules.response
+
+    expect = ExpectedResponse(
+        content=b"foo",
+        content_type="text/plain; charset=utf-8",
+    )
+
+    assert actual == expect
+
+
+def test_default_response_without_arguments_records_no_body() -> None:
+    """Test that a default response described again with nothing has no body."""
+
+    rules = GlobalRules()
+    expectations = GlobalExpectations(rules)
+
+    expectations.default_response(json={})
+    expectations.default_response()
+
+    assert rules.response == ExpectedResponse()
+
+
+def test_default_response_rejects_body_and_json() -> None:
+    """Test that a default response can't describe both kinds of body."""
+
+    rules = GlobalRules()
+
+    with raises(ValueError) as ex:
+        GlobalExpectations(rules).default_response(body="foo", json={})
+
+    assert str(ex.value) == "default_response can't describe both `body` and `json`"
+    assert rules.response is None
+
+
+def test_default_response_does_not_accept_status() -> None:
+    """Test that a default response can't describe a status."""
+
+    rules = GlobalRules()
+
+    with raises(TypeError):
+        GlobalExpectations(rules).default_response(status=404)  # type: ignore[call-arg]

@@ -1,3 +1,6 @@
+from typing import Any
+
+from ..describe import NO_JSON, describe_response
 from ..exceptions import AmbiguousHost
 from ..params import Params
 from ..rules import GlobalRules
@@ -73,6 +76,40 @@ class GlobalExpectations(ExpectsCalls):
         self._rules.hosts_locked = True
 
         return expectations
+
+    def default_response(
+        self,
+        *,
+        body: str | None = None,
+        json: Any = NO_JSON,
+    ) -> None:
+        """
+        Set the default response for calls that don't have a `with_response`.
+
+        A host's own default wins over this one. Calling this again replaces the
+        default, and calling it with no arguments goes back to an empty response.
+
+        Calls with a `with_response` ignore the default completely. HEAD requests get
+        the default's headers but no body.
+
+        Args:
+            body: Plain text body. Set either this or `json`, not both. Defaults to no
+                body.
+            json: JSON-serialisable body. Set either this or `body`, not both. Defaults
+                to no body. `None` is JSON `null`.
+
+        Raises:
+            TypeError: The body isn't a string, or the JSON body isn't
+                JSON-serialisable.
+            ValueError: Both `body` and `json` are described, or the JSON body isn't
+                JSON-serialisable.
+        """
+
+        self._rules.response = describe_response(
+            "default_response",
+            body=body,
+            json=json,
+        )
 
     def header(self, name: str, value: str) -> None:
         """

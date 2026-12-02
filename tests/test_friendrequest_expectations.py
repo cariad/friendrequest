@@ -129,7 +129,7 @@ def test_call_with_plain_text_response() -> None:
 
 
 def test_call_with_response_without_arguments() -> None:
-    """Test that a response described with no arguments is the default response."""
+    """Test that `with_response` with no arguments gives an empty 200 response."""
 
     fr = FriendRequest()
 
@@ -454,3 +454,148 @@ def test_unexpected_request_does_not_use_up_response() -> None:
         fr.get("https://example.com/b")
 
     assert fr.get("https://example.com/a").json() == {"a": 1}
+
+
+def test_default_response() -> None:
+    """Test that a call without a `with_response` gets the default response."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").get("/a")
+    fr.expect.default_response(json={})
+
+    response = fr.get("https://example.com/a")
+
+    assert response.status_code == 200
+    assert response.json() == {}
+    assert response.headers["Content-Type"] == "application/json"
+
+
+def test_default_response_of_host_overrides_global() -> None:
+    """Test that a host's default response is preferred, for that host only."""
+
+    fr = FriendRequest()
+
+    fr.expect.default_response(json={"from": "global"})
+    fr.expect.host("example.com").default_response(json={"from": "host"})
+    fr.expect.host("example.net").default_response()
+
+    fr.expect.host("example.com").get("/a")
+    fr.expect.host("example.org").get("/a")
+    fr.expect.host("example.net").get("/a")
+
+    assert fr.get("https://EXAMPLE.com/a").json() == {"from": "host"}
+    assert fr.get("https://example.org/a").json() == {"from": "global"}
+
+    empty = fr.get("https://example.net/a")
+
+    assert empty.content == b""
+    assert not empty.headers
+
+
+@mark.parametrize("default", ["global", "host", "both"])
+def test_default_response_is_not_given_to_described_calls(default: str) -> None:
+    """Test that a call that describes its own response gets no default response."""
+
+    fr = FriendRequest()
+    host = fr.expect.host("example.com")
+
+    if default != "host":
+        fr.expect.default_response(json={"from": "global"})
+
+    if default != "global":
+        host.default_response(json={"from": "host"})
+
+    host.get("/a").with_response()
+    host.get("/b").with_response(status=404)
+    host.get("/c").with_response(status=204)
+    host.get("/d").with_response(body="foo")
+
+    a = fr.get("https://example.com/a")
+    b = fr.get("https://example.com/b")
+    c = fr.get("https://example.com/c")
+    d = fr.get("https://example.com/d")
+
+    assert (a.status_code, a.content, len(a.headers)) == (200, b"", 0)
+    assert (b.status_code, b.content, len(b.headers)) == (404, b"", 0)
+    assert (c.status_code, c.content, len(c.headers)) == (204, b"", 0)
+    assert (d.status_code, d.content) == (200, b"foo")
+
+    with raises(requests.JSONDecodeError) as ex:
+        a.json()
+
+    expect = (
+        "friendrequest: there's no JSON to decode because the response to GET "
+        "https://example.com/a has no body. Give it one with "
+        "`.with_response(json=...)`."
+    )
+
+    assert ex.value.__notes__ == [expect]
+
+
+def test_default_response_to_head_has_no_body() -> None:
+    """Test that a HEAD request gets the default response without its body."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").head("/a")
+    fr.expect.default_response(json={})
+
+    response = fr.head("https://example.com/a")
+
+    assert response.content == b""
+    assert response.headers["Content-Type"] == "application/json"
+
+
+def test_head_with_response_has_no_body() -> None:
+    """Test that a HEAD request gets its described response without its body."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").head("/a").with_response(json={"foo": "bar"})
+
+    response = fr.head("https://example.com/a")
+
+    assert response.content == b""
+    assert response.headers["Content-Type"] == "application/json"
+
+
+def test_json_of_undescribed_response_explains_itself() -> None:
+    """Test that decoding a response that was never described explains the fix."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").get("/users/me")
+
+    response = fr.get("https://example.com/users/me")
+
+    with raises(requests.JSONDecodeError) as ex:
+        response.json()
+
+    assert str(ex.value) == "Expecting value: line 1 column 1 (char 0)"
+
+    expect = (
+        "friendrequest: there's no JSON to decode because the response to GET "
+        "https://example.com/users/me has no body. Give this call one with "
+        "`.with_response(json=...)`, or set a default for every call with "
+        "`default_response(json=...)`."
+    )
+
+    assert ex.value.__notes__ == [expect]
+
+
+@mark.parametrize("status", [100, 204, 304])
+def test_status_without_body_is_rejected_when_described(status: int) -> None:
+    """Test that a body for a status with none fails the test, not the request."""
+
+    fr = FriendRequest()
+    call = fr.expect.host("example.com").get("/a")
+
+    with raises(ValueError):
+        call.with_response(json={}, status=status)
+
+    call.with_response(status=status)
+
+    response = fr.get("https://example.com/a")
+
+    assert (response.status_code, response.content) == (status, b"")

@@ -1,3 +1,5 @@
+from pickle import dumps, loads
+
 import requests
 from pytest import mark, raises
 
@@ -136,3 +138,57 @@ def test_make_response_unknown_status() -> None:
 
     assert response.reason == ""
     assert response.ok
+
+
+@mark.parametrize("method", ["DELETE", "GET", "OPTIONS", "PATCH", "POST", "PUT"])
+def test_make_response_keeps_body_for_other_methods(method: str) -> None:
+    """Test that only a response to a HEAD request loses its body."""
+
+    expected = ExpectedResponse(content=b"{}", content_type="application/json")
+
+    response = make_response(make_request(method=method), expected)
+
+    assert response.json() == {}
+
+
+def test_make_response_to_head_has_no_body() -> None:
+    """Test that a response to a HEAD request keeps its headers but not its body."""
+
+    expected = ExpectedResponse(
+        content=b"{}",
+        content_type="application/json",
+        status=404,
+    )
+
+    response = make_response(make_request(method="HEAD"), expected)
+
+    assert response.content == b""
+    assert response.text == ""
+    assert response.status_code == 404
+    assert response.headers == {"content-type": "application/json"}
+
+
+def test_make_response_to_streamed_head_has_no_body() -> None:
+    """Test that a streamed response to a HEAD request has no body to read."""
+
+    response = make_response(
+        make_request(method="HEAD"),
+        ExpectedResponse(content=b"foo"),
+        stream=True,
+    )
+
+    assert response.raw.read() == b""
+
+
+def test_make_response_is_a_requests_response_that_pickles() -> None:
+    """Test that a response is a `requests.Response` that survives pickling."""
+
+    expected = ExpectedResponse(content=b"[1]", status=201)
+    response = make_response(make_request(), expected)
+
+    copy = loads(dumps(response))
+
+    assert isinstance(response, requests.Response)
+    assert repr(response) == "<Response [201]>"
+    assert copy.json() == [1]
+    assert copy.status_code == 201
