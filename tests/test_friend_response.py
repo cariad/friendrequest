@@ -106,7 +106,17 @@ def test_json_explains_missing_body_of_head() -> None:
     assert ex.value.__notes__ == [expect]
 
 
-@mark.parametrize("status", [100, 101, 199, 204, 304])
+@mark.parametrize(
+    "status",
+    [
+        100,
+        101,
+        199,
+        204,
+        205,
+        304,
+    ],
+)
 def test_json_explains_missing_body_of_status(status: int) -> None:
     """Test that decoding a response whose status has no body explains that."""
 

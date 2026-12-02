@@ -584,7 +584,15 @@ def test_json_of_undescribed_response_explains_itself() -> None:
     assert ex.value.__notes__ == [expect]
 
 
-@mark.parametrize("status", [100, 204, 304])
+@mark.parametrize(
+    "status",
+    [
+        100,
+        204,
+        205,
+        304,
+    ],
+)
 def test_status_without_body_is_rejected_when_described(status: int) -> None:
     """Test that a body for a status with none fails the test, not the request."""
 

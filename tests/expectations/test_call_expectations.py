@@ -190,7 +190,17 @@ def test_with_response_twice_replaces_response() -> None:
     )
 
 
-@mark.parametrize("status", [100, 101, 199, 204, 304])
+@mark.parametrize(
+    "status",
+    [
+        100,
+        101,
+        199,
+        204,
+        205,
+        304,
+    ],
+)
 @mark.parametrize(
     "described",
     [
@@ -218,7 +228,15 @@ def test_with_response_rejects_body_for_status_without_one(
     assert call.response is None
 
 
-@mark.parametrize("status", [100, 204, 304])
+@mark.parametrize(
+    "status",
+    [
+        100,
+        204,
+        205,
+        304,
+    ],
+)
 @mark.parametrize("described", [{}, {"body": ""}])
 def test_with_response_accepts_status_without_body(
     status: int,
@@ -235,7 +253,20 @@ def test_with_response_accepts_status_without_body(
     assert call.response.status == status
 
 
-@mark.parametrize("status", [200, 201, 203, 205, 206, 300, 303, 305, 404, 500])
+@mark.parametrize(
+    "status",
+    [
+        200,
+        201,
+        203,
+        206,
+        300,
+        303,
+        305,
+        404,
+        500,
+    ],
+)
 def test_with_response_accepts_body_for_other_statuses(status: int) -> None:
     """Test that a body is accepted for every status that can have one."""
 

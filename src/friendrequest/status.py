@@ -6,7 +6,7 @@ def status_allows_body(status: int) -> bool:
         status: HTTP status code.
 
     Returns:
-        `False` for informational statuses that have no body, otherwise `True`.
+        `False` for statuses that have no body, otherwise `True`.
     """
 
-    return not (100 <= status < 200 or status in (204, 304))
+    return not (100 <= status < 200 or status in (204, 205, 304))
