@@ -1,3 +1,4 @@
+from friendrequest.expected_response import ExpectedResponse
 from friendrequest.rules import GlobalRules, HostRules
 
 
@@ -85,3 +86,42 @@ def test_gather_headers_does_not_change_the_rules() -> None:
     rules.gather_headers("example.com")
 
     assert rules.headers == {}
+
+
+def test_gather_response_defaults_to_no_body() -> None:
+    """Test that `gather_response` gives a response with no body by default."""
+
+    rules = GlobalRules()
+    rules.hosts["example.com"] = HostRules()
+
+    assert rules.gather_response("example.com") == ExpectedResponse()
+    assert rules.gather_response("example.org") == ExpectedResponse()
+
+
+def test_gather_response_gives_global_response() -> None:
+    """Test that `gather_response` gives the global default response."""
+
+    rules = GlobalRules(response=ExpectedResponse(content=b"global"))
+    rules.hosts["example.com"] = HostRules()
+
+    assert rules.gather_response("example.com") == ExpectedResponse(content=b"global")
+    assert rules.gather_response("example.org") == ExpectedResponse(content=b"global")
+
+
+def test_gather_response_prefers_host_response() -> None:
+    """Test that `gather_response` gives precedence to a host's default response."""
+
+    rules = GlobalRules(response=ExpectedResponse(content=b"global"))
+    rules.hosts["Example.com"] = HostRules(response=ExpectedResponse(content=b"host"))
+
+    assert rules.gather_response("example.com") == ExpectedResponse(content=b"host")
+    assert rules.gather_response("example.org") == ExpectedResponse(content=b"global")
+
+
+def test_gather_response_prefers_host_response_with_no_body() -> None:
+    """Test that a host's default response with no body beats the global one."""
+
+    rules = GlobalRules(response=ExpectedResponse(content=b"global"))
+    rules.hosts["example.com"] = HostRules(response=ExpectedResponse())
+
+    assert rules.gather_response("example.com") == ExpectedResponse()

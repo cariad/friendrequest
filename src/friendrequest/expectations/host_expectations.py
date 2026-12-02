@@ -1,6 +1,8 @@
+from typing import Any
 from urllib.parse import urlsplit
 
 from ..call import Call
+from ..describe import NO_JSON, describe_response
 from ..exceptions import AmbiguousHost
 from ..params import Params
 from ..request import prepare_request
@@ -98,6 +100,34 @@ class HostExpectations(ExpectsCalls):
         self._rules.calls.append(call)
 
         return CallExpectations(call)
+
+    def default_response(
+        self,
+        *,
+        body: str | None = None,
+        json: Any = NO_JSON,
+    ) -> None:
+        """
+        Set the default response for this host's calls.
+
+        Args:
+            body: Plain text body. Set either this or `json`, not both. Defaults to no
+                body.
+            json: JSON-serialisable body. Set either this or `body`, not both. Defaults
+                to no body. `None` is JSON `null`.
+
+        Raises:
+            TypeError: The body isn't a string, or the JSON body isn't
+                JSON-serialisable.
+            ValueError: Both `body` and `json` are described, or the JSON body isn't
+                JSON-serialisable.
+        """
+
+        self._host_rules.response = describe_response(
+            "default_response",
+            body=body,
+            json=json,
+        )
 
     def header(self, name: str, value: str) -> None:
         """
