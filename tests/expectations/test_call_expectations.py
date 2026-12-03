@@ -18,6 +18,119 @@ def make_call() -> Call:
     return Call("GET", "https://example.com/")
 
 
+def test_with_exception_makes_exception_from_class() -> None:
+    """Test that a described exception class is recorded as an exception."""
+
+    call = make_call()
+
+    CallExpectations(call).with_exception(ValueError)
+
+    assert isinstance(call.effect, ValueError)
+
+
+def test_with_exception_records_exception() -> None:
+    """Test that a described exception is recorded as it is."""
+
+    call = make_call()
+    exception = ValueError("foo")
+
+    CallExpectations(call).with_exception(exception)
+
+    assert call.effect is exception
+
+
+def test_with_exception_rejected_leaves_exception() -> None:
+    """Test that an exception that's rejected doesn't replace a described exception."""
+
+    call = make_call()
+    expectations = CallExpectations(call)
+    exception = ValueError("foo")
+
+    expectations.with_exception(exception)
+
+    with raises(TypeError):
+        expectations.with_exception(KeyboardInterrupt)  # type: ignore[arg-type]
+
+    assert call.effect is exception
+
+
+@mark.parametrize(
+    "exception",
+    [
+        KeyboardInterrupt,
+        "foo",
+        None,
+        KeyboardInterrupt(),
+    ],
+)
+def test_with_exception_rejects_unraisable(exception: Any) -> None:
+    """Test that something the call can't raise is rejected when it's described."""
+
+    call = make_call()
+    expectations = CallExpectations(call)
+
+    expectations.with_response(status=404)
+
+    with raises(TypeError) as ex:
+        expectations.with_exception(exception)
+
+    assert str(ex.value).startswith("with_exception `exception` must be an Exception")
+    assert call.effect == ExpectedResponse(status=404)
+
+
+def test_with_exception_replaces_response() -> None:
+    """Test that describing an exception replaces a described response."""
+
+    call = make_call()
+    expectations = CallExpectations(call)
+    exception = ValueError("foo")
+
+    expectations.with_response(status=404)
+    expectations.with_exception(exception)
+
+    assert call.effect is exception
+
+
+def test_with_exception_twice_replaces_exception() -> None:
+    """Test that describing an exception again replaces the first."""
+
+    call = make_call()
+    expectations = CallExpectations(call)
+    exception = ValueError("bar")
+
+    expectations.with_exception(ValueError("foo"))
+    expectations.with_exception(exception)
+
+    assert call.effect is exception
+
+
+def test_with_response_replaces_exception() -> None:
+    """Test that describing a response replaces a described exception."""
+
+    call = make_call()
+    expectations = CallExpectations(call)
+
+    expectations.with_exception(ValueError("foo"))
+    expectations.with_response(status=404)
+
+    assert call.effect == ExpectedResponse(status=404)
+
+
+def test_with_response_rejected_leaves_exception() -> None:
+    """Test that a response that's rejected doesn't replace a described exception."""
+
+    call = make_call()
+    expectations = CallExpectations(call)
+    exception = ValueError("foo")
+
+    expectations.with_exception(exception)
+
+    with raises(ValueError):
+        expectations.with_response(body="foo", json={})
+
+    assert call.effect is exception
+
+
 def test_with_response_defaults() -> None:
     """Test that a response described with no arguments is a 200 with no body."""
 
@@ -25,7 +138,7 @@ def test_with_response_defaults() -> None:
 
     CallExpectations(call).with_response()
 
-    assert call.response == ExpectedResponse(content=b"", status=200)
+    assert call.effect == ExpectedResponse(content=b"", status=200)
 
 
 @mark.parametrize(
@@ -46,7 +159,7 @@ def test_with_response_encodes_json(json: Any, expect: bytes) -> None:
 
     CallExpectations(call).with_response(json=json)
 
-    assert call.response == ExpectedResponse(
+    assert call.effect == ExpectedResponse(
         content=expect,
         content_type="application/json",
     )
@@ -68,7 +181,7 @@ def test_with_response_encodes_body(body: str, expect: bytes) -> None:
 
     CallExpectations(call).with_response(body=body)
 
-    assert call.response == ExpectedResponse(
+    assert call.effect == ExpectedResponse(
         content=expect,
         content_type="text/plain; charset=utf-8",
     )
@@ -83,7 +196,7 @@ def test_with_response_ignores_later_changes_to_json() -> None:
     CallExpectations(call).with_response(json=json)
     json["foo"] = "baz"
 
-    actual = call.response
+    actual = call.effect
 
     expect = ExpectedResponse(
         content=b'{"foo": "bar"}',
@@ -100,7 +213,7 @@ def test_with_response_records_status() -> None:
 
     CallExpectations(call).with_response(status=404)
 
-    assert call.response == ExpectedResponse(status=404)
+    assert call.effect == ExpectedResponse(status=404)
 
 
 @mark.parametrize(
@@ -124,7 +237,7 @@ def test_with_response_rejects_unserialisable_json(
             status=404,
         )
 
-    assert call.response is None
+    assert call.effect is None
 
 
 def test_with_response_rejects_circular_json() -> None:
@@ -137,7 +250,7 @@ def test_with_response_rejects_circular_json() -> None:
     with raises(ValueError):
         CallExpectations(call).with_response(json=json)
 
-    assert call.response is None
+    assert call.effect is None
 
 
 @mark.parametrize("body", [b"foo", 1, {"foo": "bar"}])
@@ -155,7 +268,7 @@ def test_with_response_rejects_non_string_body(body: Any) -> None:
     assert str(ex.value) == (
         f"with_response `body` must be a str, not {type(body).__name__}"
     )
-    assert call.response is None
+    assert call.effect is None
 
 
 @mark.parametrize("json", [None, {"foo": "bar"}])
@@ -171,7 +284,7 @@ def test_with_response_rejects_body_and_json(json: Any) -> None:
         )
 
     assert str(ex.value) == "with_response can't describe both `body` and `json`"
-    assert call.response is None
+    assert call.effect is None
 
 
 def test_with_response_twice_replaces_response() -> None:
@@ -183,7 +296,7 @@ def test_with_response_twice_replaces_response() -> None:
     expectations.with_response(status=404)
     expectations.with_response(json={"foo": "bar"})
 
-    assert call.response == ExpectedResponse(
+    assert call.effect == ExpectedResponse(
         content=b'{"foo": "bar"}',
         content_type="application/json",
         status=200,
@@ -225,7 +338,7 @@ def test_with_response_rejects_body_for_status_without_one(
     expect = f"with_response can't describe a body because a {status} response has none"
 
     assert actual == expect
-    assert call.response is None
+    assert call.effect is None
 
 
 @mark.parametrize(
@@ -248,9 +361,9 @@ def test_with_response_accepts_status_without_body(
 
     CallExpectations(call).with_response(status=status, **described)
 
-    assert call.response is not None
-    assert call.response.content == b""
-    assert call.response.status == status
+    assert isinstance(call.effect, ExpectedResponse)
+    assert call.effect.content == b""
+    assert call.effect.status == status
 
 
 @mark.parametrize(
@@ -274,7 +387,7 @@ def test_with_response_accepts_body_for_other_statuses(status: int) -> None:
 
     CallExpectations(call).with_response(json={}, status=status)
 
-    actual = call.response
+    actual = call.effect
 
     expect = ExpectedResponse(
         content=b"{}",

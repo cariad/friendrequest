@@ -8,6 +8,48 @@ NO_JSON: Any = object()
 """Stands in for a missing `json` argument, because `None` means JSON `null`."""
 
 
+def describe_exception(
+    describer: str,
+    exception: Exception | type[Exception],
+) -> Exception:
+    """
+    Get the exception that a test wants an expected call to raise.
+
+    The exception is checked here, when the test sets up the call, and not later when
+    the request is made. That way something that can't be raised fails the test's own
+    setup instead of raising a confusing error inside the code under test.
+
+    Only an `Exception` is accepted, so that `UnexpectedRequest` stays the only
+    exception from a request that the code under test can't catch by accident.
+
+    Args:
+        describer: Name of the function that the test called, to use in error messages.
+        exception: Exception to raise, or an exception class to make one from with no
+            arguments.
+
+    Returns:
+        The same exception, or the exception made from the class.
+
+    Raises:
+        Exception: The exception class couldn't make an exception with no arguments.
+            This is the error that it raised.
+        TypeError: The exception isn't an `Exception` or a class of one.
+    """
+
+    if isinstance(exception, type) and issubclass(exception, Exception):
+        return exception()
+
+    # Check the type itself because a mock can pose as an instance of any class, but
+    # it can't be raised.
+    if not issubclass(type(exception), Exception):
+        unexpected = exception if isinstance(exception, type) else type(exception)
+        msg = f"{describer} `exception` must be an Exception, not {unexpected.__name__}"
+
+        raise TypeError(msg)
+
+    return exception
+
+
 def describe_response(
     describer: str,
     *,

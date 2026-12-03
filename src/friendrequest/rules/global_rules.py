@@ -28,7 +28,8 @@ class GlobalRules:
 
     response: ExpectedResponse | None = None
     """
-    The default response for calls that don't set their own with `with_response`.
+    The default response for calls that don't set their own with `with_response` or
+    raise an exception.
 
     `None` means no default has been set, so those calls get an empty response.
     """
