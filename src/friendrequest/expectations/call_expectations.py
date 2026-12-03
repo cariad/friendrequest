@@ -1,7 +1,7 @@
 from typing import Any
 
 from ..call import Call
-from ..describe import NO_JSON, describe_response
+from ..describe import NO_JSON, describe_exception, describe_response
 
 
 class CallExpectations:
@@ -18,6 +18,46 @@ class CallExpectations:
         self._call = call
         """Call to record the expectations in."""
 
+    def with_exception(self, exception: Exception | type[Exception]) -> None:
+        """
+        Describe the exception that this call raises instead of responding.
+
+        Use this to test how your code handles a request that fails before any
+        response arrives, like a refused connection or a timeout.
+
+        The request is still held to every expectation first. A request that isn't
+        expected raises `UnexpectedRequest`, not this exception, and this call stays
+        expected.
+
+        The call is used up when it raises, so the next request is held to the next
+        expected call. To test a retry, expect the call again and describe what the
+        retry gets.
+
+        An exception is raised exactly as it's given here, so a test can check for it
+        by identity. Give each call its own exception, because one that's shared keeps
+        the traceback of every call that raised it.
+
+        `requests` sets the `request` of the exception that it raises for a failed
+        connection or a timeout, but nothing sets it here.
+
+        This replaces any response described with `with_response`, and the call
+        ignores any default response.
+
+        `requests` already raises its own exceptions for a request that it can't
+        prepare, like one with an invalid header. A response described with
+        `with_response` already raises from `raise_for_status()` and `json()` like a
+        real one. Neither needs this.
+
+        Args:
+            exception: Exception to raise.
+
+        Raises:
+            Exception: The exception class couldn't make an exception with no arguments.
+            TypeError: The exception isn't an `Exception` or a class of one.
+        """
+
+        self._call.effect = describe_exception("with_exception", exception)
+
     def with_response(
         self,
         *,
@@ -28,11 +68,13 @@ class CallExpectations:
         """
         Describe the response to this call.
 
-        Without this, a call gets the default response if one was set with
-        `default_response`, or an empty HTTP 200 response if not.
+        Without this or `with_exception`, a call gets the default response if one was
+        set with `default_response`, or an empty HTTP 200 response if not.
 
         This ignores the default completely, so calling it with no arguments always
         gives an empty 200 response.
+
+        This replaces any exception described with `with_exception`.
 
         HEAD requests get the response's headers but no body, like they would from
         a real server.
@@ -52,7 +94,7 @@ class CallExpectations:
                 which can't have one.
         """
 
-        self._call.response = describe_response(
+        self._call.effect = describe_response(
             "with_response",
             body=body,
             json=json,

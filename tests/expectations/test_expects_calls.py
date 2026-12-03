@@ -164,7 +164,7 @@ def test_call_returns_expectations_of_the_recorded_call(level: Level) -> None:
         Call(
             "GET",
             "https://example.com/a",
-            response=ExpectedResponse(status=404),
+            effect=ExpectedResponse(status=404),
         ),
     ]
 

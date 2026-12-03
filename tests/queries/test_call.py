@@ -106,7 +106,7 @@ def test_response_is_not_compared() -> None:
         Call(
             "GET",
             "https://example.com/",
-            response=ExpectedResponse(status=404),
+            effect=ExpectedResponse(status=404),
         ),
     ]
 

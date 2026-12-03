@@ -99,6 +99,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
+            Exception: The expected call was described with `with_exception`.
             UnexpectedRequest: The request wasn't expected.
         """
 
@@ -132,6 +133,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
+            Exception: The expected call was described with `with_exception`.
             UnexpectedRequest: The request wasn't expected.
         """
 
@@ -158,6 +160,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
+            Exception: The expected call was described with `with_exception`.
             UnexpectedRequest: The request wasn't expected.
         """
 
@@ -183,6 +186,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
+            Exception: The expected call was described with `with_exception`.
             UnexpectedRequest: The request wasn't expected.
         """
 
@@ -210,6 +214,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
+            Exception: The expected call was described with `with_exception`.
             UnexpectedRequest: The request wasn't expected.
         """
 
@@ -240,6 +245,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
+            Exception: The expected call was described with `with_exception`.
             UnexpectedRequest: The request wasn't expected.
         """
 
@@ -269,6 +275,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
+            Exception: The expected call was described with `with_exception`.
             UnexpectedRequest: The request wasn't expected.
         """
 
@@ -297,6 +304,7 @@ class FriendRequest:
             The response to the request.
 
         Raises:
+            Exception: The expected call was described with `with_exception`.
             UnexpectedRequest: The request wasn't expected.
         """
 
@@ -305,7 +313,10 @@ class FriendRequest:
 
         call = self._rules.calls.pop(0)
 
-        expected = call.response
+        if isinstance(call.effect, Exception):
+            raise call.effect
+
+        expected = call.effect
 
         if expected is None:
             host = urlsplit(str(request.url)).hostname or ""
@@ -314,6 +325,6 @@ class FriendRequest:
         return make_response(
             request,
             expected,
-            described=call.response is not None,
+            described=call.effect is not None,
             stream=bool(kwargs.get("stream")),
         )

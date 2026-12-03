@@ -67,6 +67,171 @@ def test_call_to_other_host() -> None:
 
 
 @mark.parametrize(
+    "exception",
+    [
+        requests.ConnectionError("Connection refused"),
+        requests.ConnectTimeout("Connection timed out"),
+        requests.ReadTimeout("Read timed out"),
+        requests.exceptions.SSLError("Certificate verify failed"),
+        ValueError("foo"),
+    ],
+)
+def test_call_with_exception(exception: Exception) -> None:
+    """Test that an expected call raises the exception it's described with."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").get("/a").with_exception(exception)
+
+    with raises(type(exception)) as ex:
+        fr.get("https://example.com/a")
+
+    assert ex.value is exception
+
+
+def test_call_with_exception_can_be_caught_by_code_under_test() -> None:
+    """Test that code that catches `requests` exceptions catches a described one."""
+
+    fr = FriendRequest()
+    exception = fr.ReadTimeout("Read timed out")
+
+    fr.expect.host("example.com").get("/a").with_exception(exception)
+
+    with patch(f"{__name__}.requests", fr):
+        try:
+            requests.get("https://example.com/a", timeout=3)
+
+        except requests.RequestException as ex:
+            caught: Exception | None = ex
+
+        else:
+            caught = None
+
+    assert caught is exception
+
+
+def test_call_with_exception_class() -> None:
+    """Test that a call described with an exception class raises one of them."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").get("/a").with_exception(requests.ConnectTimeout)
+
+    with raises(requests.ConnectTimeout) as ex:
+        fr.get("https://example.com/a")
+
+    assert (type(ex.value), ex.value.args) == (requests.ConnectTimeout, ())
+
+
+@mark.parametrize("default", ["global", "host"])
+def test_call_with_exception_ignores_default_response(default: str) -> None:
+    """Test that a call described with an exception doesn't get a default response."""
+
+    fr = FriendRequest()
+    host = fr.expect.host("example.com")
+    exception = requests.ConnectionError("Connection refused")
+
+    if default == "global":
+        fr.expect.default_response(json={"default": True})
+
+    else:
+        host.default_response(json={"default": True})
+
+    host.get("/a").with_exception(exception)
+
+    with raises(requests.ConnectionError) as ex:
+        fr.get("https://example.com/a")
+
+    assert ex.value is exception
+
+
+def test_call_with_exception_is_raised_unchanged() -> None:
+    """Test that a described exception is raised with nothing attached or rewritten."""
+
+    fr = FriendRequest()
+    exception = requests.ReadTimeout("Read timed out")
+    before = (exception.args, dict(vars(exception)))
+
+    fr.expect.host("example.com").get("/a").with_exception(exception)
+
+    with raises(requests.ReadTimeout) as ex:
+        fr.get("https://example.com/a")
+
+    assert (ex.value.args, vars(ex.value)) == before
+
+
+def test_call_with_exception_is_used_up() -> None:
+    """Test that a call that raises is used up, so a retry is the next call."""
+
+    fr = FriendRequest()
+    host = fr.expect.host("example.com")
+
+    host.get("/a").with_exception(requests.ConnectionError("Connection reset"))
+    host.get("/a").with_response(json={"a": 1})
+
+    with raises(requests.ConnectionError):
+        fr.get("https://example.com/a")
+
+    response = fr.get("https://example.com/a")
+
+    with raises(UnexpectedRequest) as ex:
+        fr.get("https://example.com/a")
+
+    assert response.json() == {"a": 1}
+    assert ex.value.problem == "no more calls expected"
+
+
+@mark.parametrize(
+    ("url", "headers", "problem"),
+    [
+        (
+            "https://example.com/b",
+            {"Authorization": "my-api-key"},
+            "expected GET https://example.com/a next",
+        ),
+        (
+            "https://example.com/a",
+            {},
+            "expected header 'Authorization' but saw none",
+        ),
+    ],
+)
+def test_call_with_exception_must_still_be_expected(
+    url: str,
+    headers: dict[str, str],
+    problem: str,
+) -> None:
+    """Test that an unexpected request doesn't raise or use up a described exception."""
+
+    fr = FriendRequest()
+    exception = requests.ConnectionError("Connection refused")
+
+    fr.expect.header("Authorization", "my-api-key")
+    fr.expect.host("example.com").get("/a").with_exception(exception)
+
+    with raises(UnexpectedRequest) as unexpected:
+        fr.get(url, headers=headers)
+
+    with raises(requests.ConnectionError) as expected:
+        fr.get("https://example.com/a", headers={"Authorization": "my-api-key"})
+
+    assert unexpected.value.problem == problem
+    assert expected.value is exception
+
+
+def test_call_with_exception_then_response_responds() -> None:
+    """Test that a response described after an exception is what the call gets."""
+
+    fr = FriendRequest()
+    call = fr.expect.host("example.com").get("/a")
+
+    call.with_exception(requests.ConnectionError("Connection refused"))
+    call.with_response(json={"a": 1})
+
+    assert fr.get("https://example.com/a").json() == {"a": 1}
+
+
+@mark.parametrize(
     ("url", "params"),
     [
         (

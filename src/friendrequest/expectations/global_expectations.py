@@ -84,13 +84,13 @@ class GlobalExpectations(ExpectsCalls):
         json: Any = NO_JSON,
     ) -> None:
         """
-        Set the default response for calls that don't have a `with_response`.
+        Set the default response for calls that aren't described themselves.
 
         A host's own default wins over this one. Calling this again replaces the
         default, and calling it with no arguments goes back to an empty response.
 
-        Calls with a `with_response` ignore the default completely. HEAD requests get
-        the default's headers but no body.
+        Calls with a `with_response` or a `with_exception` ignore the default
+        completely. HEAD requests get the default's headers but no body.
 
         Args:
             body: Plain text body. Set either this or `json`, not both. Defaults to no
