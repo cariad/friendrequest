@@ -6,7 +6,112 @@ from unittest.mock import Mock, patch
 import requests
 from pytest import mark, raises
 
-from friendrequest import FriendRequest, UnexpectedRequest
+from friendrequest import FriendRequest, MissedCalls, UnexpectedRequest
+from friendrequest.call import Call
+
+
+def test_assert_all_called_after_every_call() -> None:
+    """Test that `assert_all_called` passes when every expected call was made."""
+
+    fr = FriendRequest()
+    fr.expect.host("example.com")
+    fr.expect.get("/first")
+    fr.expect.post("/second")
+
+    fr.get("https://example.com/first")
+    fr.post("https://example.com/second")
+
+    fr.assert_all_called()
+
+
+def test_assert_all_called_can_repeat() -> None:
+    """Test that `assert_all_called` doesn't change state, so it can be repeated."""
+
+    fr = FriendRequest()
+    fr.expect.host("example.com")
+    fr.expect.get("/first")
+
+    with raises(MissedCalls) as first:
+        fr.assert_all_called()
+
+    with raises(MissedCalls) as second:
+        fr.assert_all_called()
+
+    assert str(second.value) == str(first.value)
+
+    fr.get("https://example.com/first")
+    fr.assert_all_called()
+
+
+def test_assert_all_called_with_no_calls_expected() -> None:
+    """Test that `assert_all_called` passes when no calls were ever expected."""
+
+    FriendRequest().assert_all_called()
+
+
+def test_assert_all_called_with_one_missed() -> None:
+    """Test that `assert_all_called` raises for one missed call."""
+
+    fr = FriendRequest()
+    fr.expect.host("example.com")
+    fr.expect.get("/first")
+    fr.expect.delete("/second")
+
+    fr.get("https://example.com/first")
+
+    with raises(MissedCalls) as exception:
+        fr.assert_all_called()
+
+    expect = "1 expected call was never made:\n  DELETE https://example.com/second"
+
+    assert exception.value.calls == (Call("DELETE", "https://example.com/second"),)
+    assert str(exception.value) == expect
+
+
+def test_assert_all_called_with_params() -> None:
+    """Test that `assert_all_called` reports missed calls' query parameters."""
+
+    fr = FriendRequest()
+    fr.expect.host("api.bunny.net")
+    fr.expect.get("/dnszone", params={"page": "1", "search": "cariad.engineering"})
+    fr.expect.get("/dnszone", params={"page": "2", "search": "cariad.engineering"})
+
+    fr.get(
+        "https://api.bunny.net/dnszone",
+        params={"page": "1", "search": "cariad.engineering"},
+    )
+
+    with raises(MissedCalls) as exception:
+        fr.assert_all_called()
+
+    expect = (
+        "1 expected call was never made:\n"
+        "  GET https://api.bunny.net/dnszone?page=2&search=cariad.engineering"
+    )
+
+    assert str(exception.value) == expect
+
+
+def test_assert_all_called_with_several_missed() -> None:
+    """Test that `assert_all_called` raises for several missed calls in order."""
+
+    fr = FriendRequest()
+    fr.expect.host("example.com")
+    fr.expect.get("/first")
+    fr.expect.put("/second")
+    fr.expect.patch("/third")
+
+    with raises(MissedCalls) as exception:
+        fr.assert_all_called()
+
+    expect = (
+        "3 expected calls were never made:\n"
+        "  GET https://example.com/first\n"
+        "  PUT https://example.com/second\n"
+        "  PATCH https://example.com/third"
+    )
+
+    assert str(exception.value) == expect
 
 
 @mark.parametrize(
