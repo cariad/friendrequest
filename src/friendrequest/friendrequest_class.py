@@ -3,6 +3,7 @@ from urllib.parse import urlsplit
 
 import requests
 
+from .exceptions import MissedCalls
 from .expectations import GlobalExpectations
 from .queries import assert_request_is_expected
 from .request import prepare_request
@@ -52,6 +53,8 @@ class FriendRequest:
 
         with patch("my_package.my_module.requests", requests):
             my_function()
+
+        requests.assert_all_called()
         ```
     """
 
@@ -82,6 +85,17 @@ class FriendRequest:
 
         self._expect = GlobalExpectations(self._rules)
         """Expectations of every request."""
+
+    def assert_all_called(self) -> None:
+        """
+        Assert that every expected call was made.
+
+        Raises:
+            MissedCalls: Some expected calls were never made.
+        """
+
+        if self._rules.calls:
+            raise MissedCalls(self._rules.calls)
 
     def delete(
         self,
