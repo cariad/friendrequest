@@ -78,7 +78,7 @@ def test_passes_with_expected_headers_and_call() -> None:
     rules = make_rules()
     rules.headers["Authorization"] = "my-api-key"
 
-    request = make_request({"Authorization": "my-api-key"})
+    request = make_request(headers={"Authorization": "my-api-key"})
 
     assert_request_is_expected(request, rules)
 

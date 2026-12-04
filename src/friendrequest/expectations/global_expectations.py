@@ -28,6 +28,8 @@ class GlobalExpectations(ExpectsCalls):
         method: str,
         path: str,
         *,
+        body: str | None = None,
+        json: Any = NO_JSON,
         params: Params | None = None,
     ) -> CallExpectations:
         """
@@ -36,6 +38,11 @@ class GlobalExpectations(ExpectsCalls):
         Args:
             method: HTTP method.
             path: Path on the host, starting with a slash, like `/users/me`.
+            body: Plain text body to expect exactly. Set either this or `json`, not
+                both. An empty string expects no body. Defaults to any body.
+            json: JSON-serialisable body to expect, compared as a value so key order
+                and whitespace don't matter. Set either this or `body`, not both.
+                Defaults to any body. `None` is JSON `null`.
             params: Query parameters to expect exactly, in any order, with any in the
                 path. A sequence of values repeats a parameter.
 
@@ -45,7 +52,10 @@ class GlobalExpectations(ExpectsCalls):
         Raises:
             AmbiguousHost: There isn't exactly one expected host.
             requests.RequestException: `requests` couldn't prepare the call's URL.
-            ValueError: The path doesn't start with a slash.
+            TypeError: The body isn't a string, or the JSON body isn't
+                JSON-serialisable.
+            ValueError: The path doesn't start with a slash, both `body` and `json`
+                are described, or the JSON body isn't JSON-serialisable.
         """
 
         if not path.startswith("/"):
@@ -70,6 +80,8 @@ class GlobalExpectations(ExpectsCalls):
         expectations = self.host(hosts[0]).call(
             method,
             path,
+            body=body,
+            json=json,
             params=params,
         )
 

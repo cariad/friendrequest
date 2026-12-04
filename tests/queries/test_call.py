@@ -1,6 +1,7 @@
 from pytest import mark
 
 from friendrequest.call import Call
+from friendrequest.expected_body import ExpectedBody
 from friendrequest.expected_response import ExpectedResponse
 from friendrequest.queries import get_call_problems
 from tests.request_helpers import make_request
@@ -111,3 +112,54 @@ def test_response_is_not_compared() -> None:
     ]
 
     assert get_call_problems(make_request(), calls) == []
+
+
+def test_body_problems_follow_param_problems() -> None:
+    """Test that the next expected call's body problems are reported with the rest."""
+
+    calls = [
+        Call(
+            "POST",
+            "https://example.com/a?b=1",
+            body=ExpectedBody(b"foo"),
+        ),
+    ]
+
+    request = make_request(
+        method="POST",
+        url="https://example.com/a?b=2",
+    )
+
+    expect = [
+        "expected query parameter 'b' value '1' but saw '2'",
+        "expected body 'foo' but saw no body",
+    ]
+
+    actual = get_call_problems(request, calls)
+
+    assert actual == expect
+
+
+def test_body_is_not_compared_for_another_call() -> None:
+    """Test that a request with another method or URL isn't held to the body."""
+
+    calls = [
+        Call(
+            "POST",
+            "https://example.com/a",
+            body=ExpectedBody(b"foo"),
+        ),
+    ]
+
+    request = make_request(
+        method="POST",
+        url="https://example.com/b",
+    )
+
+    expect = [
+        "expected POST https://example.com/a next",
+    ]
+
+    actual = get_call_problems(request, calls)
+
+    assert actual == expect

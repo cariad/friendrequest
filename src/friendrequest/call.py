@@ -1,11 +1,19 @@
 from dataclasses import dataclass, field
 
+from .expected_body import ExpectedBody
 from .expected_response import ExpectedResponse
 
 
 @dataclass
 class Call:
     """A request call."""
+
+    body: ExpectedBody | None = field(default=None, kw_only=True)
+    """
+    The body that the request must be made with.
+
+    `None` means the test hasn't described one, so the request can have any body.
+    """
 
     effect: Exception | ExpectedResponse | None = field(default=None, kw_only=True)
     """

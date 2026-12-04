@@ -4,6 +4,7 @@ from requests import PreparedRequest
 
 from ..call import Call
 from ..params import split_params
+from .body import get_body_problems
 from .params import get_param_problems
 
 
@@ -14,8 +15,8 @@ def get_call_problems(
     """
     Get the problems with a request as the next expected call.
 
-    A request's query parameters are checked only if its method and the rest of its
-    URL are the next expected call's.
+    A request's query parameters and body are checked only if its method and the rest
+    of its URL are the next expected call's.
 
     Args:
         request: Request to interrogate.
@@ -37,4 +38,7 @@ def get_call_problems(
     if (request.method, actual_url) != (expect.method, expect_url):
         return [f"expected {expect.method} {expect.url} next"]
 
-    return get_param_problems(actual_params, expect_params)
+    return [
+        *get_param_problems(actual_params, expect_params),
+        *get_body_problems(request, expect.body),
+    ]

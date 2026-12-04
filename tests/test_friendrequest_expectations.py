@@ -4,7 +4,7 @@ from unittest.mock import patch
 import requests
 from pytest import mark, raises
 
-from friendrequest import FriendRequest, UnexpectedRequest
+from friendrequest import FriendRequest, MissedCalls, UnexpectedRequest
 from friendrequest.exceptions import AmbiguousHost
 
 
@@ -772,3 +772,139 @@ def test_status_without_body_is_rejected_when_described(status: int) -> None:
     response = fr.get("https://example.com/a")
 
     assert (response.status_code, response.content) == (status, b"")
+
+
+@mark.parametrize(
+    "kwargs",
+    [
+        {"json": {"Name": "example", "Tags": ["a"]}},
+        {"json": {"Tags": ["a"], "Name": "example"}},
+        {"data": '{"Name":"example","Tags":["a"]}'},
+        {"data": b'{\n  "Tags": ["a"],\n  "Name": "example"\n}'},
+    ],
+)
+def test_call_with_json_body(kwargs: dict[str, Any]) -> None:
+    """Test that a call's expected JSON body is met however it's sent."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com")
+
+    fr.expect.post(
+        "/storagezone",
+        json={"Name": "example", "Tags": ["a"]},
+    ).with_response(
+        json={"Id": 1},
+    )
+
+    response = fr.post("https://example.com/storagezone", **kwargs)
+
+    actual = response.json()
+    expect = {"Id": 1}
+
+    assert actual == expect
+
+
+@mark.parametrize(
+    ("kwargs", "expect"),
+    [
+        (
+            {"json": 2},
+            "expected JSON body 1 but saw 2",
+        ),
+        (
+            {},
+            "expected JSON body 1 but saw no body",
+        ),
+        (
+            {"data": "a=1"},
+            "expected JSON body 1 but saw 'a=1', which isn't JSON",
+        ),
+    ],
+)
+def test_call_with_unmet_json_body(kwargs: dict[str, Any], expect: str) -> None:
+    """Test that a request without the expected JSON body is unexpected."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").post("/a", json=1)
+
+    with raises(UnexpectedRequest) as ex:
+        fr.post("https://example.com/a", **kwargs)
+
+    assert ex.value.problem == expect
+
+
+def test_call_with_unmet_body_is_not_used_up() -> None:
+    """Test that a request with the wrong body leaves the call expected."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").put("/a", body="foo")
+
+    with raises(UnexpectedRequest):
+        fr.put("https://example.com/a", data="bar")
+
+    with raises(MissedCalls):
+        fr.assert_all_called()
+
+    fr.put("https://example.com/a", data="foo")
+
+    fr.assert_all_called()
+
+
+def test_call_with_plain_text_body() -> None:
+    """Test that a call's expected plain text body is compared exactly."""
+
+    fr = FriendRequest()
+    host = fr.expect.host("example.com")
+
+    host.post("/a", body="hello, wörld")
+    host.post("/a", body="hello, wörld")
+
+    data = "hello, wörld".encode()
+    fr.post("https://example.com/a", data=data)
+
+    with raises(UnexpectedRequest) as ex:
+        fr.post("https://example.com/a", data="hello, world")
+
+    expect = "expected body 'hello, wörld' but saw 'hello, world'"
+
+    assert ex.value.problem == expect
+
+
+def test_call_with_no_body() -> None:
+    """Test that a call expected with an empty body rejects a request with one."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").delete("/a", body="")
+
+    with raises(UnexpectedRequest) as ex:
+        fr.delete("https://example.com/a", json={"force": True})
+
+    fr.delete("https://example.com/a")
+
+    expect = "expected no body but saw '{\"force\": true}'"
+
+    assert ex.value.problem == expect
+
+
+@mark.parametrize(
+    "kwargs",
+    [
+        {},
+        {"data": "foo"},
+        {"json": {"a": 1}},
+    ],
+)
+def test_call_without_body_accepts_any_body(kwargs: dict[str, Any]) -> None:
+    """Test that a call that doesn't describe a body accepts any body."""
+
+    fr = FriendRequest()
+
+    fr.expect.host("example.com").post("/a")
+
+    response = fr.post("https://example.com/a", **kwargs)
+
+    assert response.status_code == 200
