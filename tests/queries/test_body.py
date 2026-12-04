@@ -7,6 +7,7 @@ from pytest import mark
 from friendrequest.expected_body import ExpectedBody
 from friendrequest.queries import get_body_problems
 from tests.request_helpers import make_request
+from tests.short_reader import ShortReader
 
 
 def generate_chunks() -> Iterator[bytes | str]:
@@ -51,6 +52,9 @@ def test_any_body_is_expected_when_none_is_described(kwargs: dict[str, Any]) -> 
         {"data": '{"a": 1, "b": [true, null]}'.encode("utf-16")},
         {"data": BytesIO(b'{"a": 1, "b": [true, null]}')},
         {"data": StringIO('{"a": 1, "b": [true, null]}')},
+        {
+            "data": ShortReader(b'{"a": 1, "b": [true, null]}'),
+        },
     ],
 )
 def test_json_body_is_compared_as_a_value(kwargs: dict[str, Any]) -> None:
@@ -233,6 +237,9 @@ def test_json_body_not_json(data: Any, expect: str) -> None:
         {"data": "a=1&b=é"},
         {"data": "a=1&b=é".encode()},
         {"data": BytesIO("a=1&b=é".encode())},
+        {
+            "data": ShortReader("a=1&b=é".encode()),
+        },
     ],
 )
 def test_text_body_is_expected(kwargs: dict[str, Any]) -> None:

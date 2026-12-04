@@ -1,9 +1,15 @@
+from collections.abc import Iterator
 from json import dumps, loads
 from typing import Any
 
 from requests import PreparedRequest
 
 from ..expected_body import ExpectedBody
+
+_READ_SIZE = 8192
+"""
+Most to read from a file-like body at once, as `http.client` does when sending one.
+"""
 
 
 def _describe_content(content: bytes) -> str:
@@ -67,6 +73,21 @@ def _json_equal(a: Any, b: Any) -> bool:
     return bool(a == b)
 
 
+def _read_chunks(reader: Any) -> Iterator[bytes | str]:
+    """
+    Read a file-like body to the end.
+
+    Args:
+        reader: File-like body.
+
+    Yields:
+        Chunks of the body, as the reader returns them.
+    """
+
+    while chunk := reader.read(_READ_SIZE):
+        yield chunk
+
+
 def _read_body(body: Any) -> bytes:
     """
     Read a prepared request's body as it would go over the wire.
@@ -91,7 +112,7 @@ def _read_body(body: Any) -> bytes:
     if isinstance(body, (bytes, bytearray, memoryview)):
         return bytes(body)
 
-    chunks = [body.read()] if hasattr(body, "read") else body
+    chunks = _read_chunks(body) if hasattr(body, "read") else body
 
     return b"".join(
         [chunk.encode() if isinstance(chunk, str) else bytes(chunk) for chunk in chunks]
