@@ -51,6 +51,14 @@ class FriendRequest:
             json=[{"name": "Bob"}],
         )
 
+        requests.expect.post(
+            "/friends",
+            json={"name": "Carol"},
+        ).with_response(
+            json={"name": "Carol"},
+            status=201,
+        )
+
         with patch("my_package.my_module.requests", requests):
             my_function()
 

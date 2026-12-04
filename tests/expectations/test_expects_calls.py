@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import TypeAlias
+from typing import Any, TypeAlias
 
 from pytest import mark, raises
 
@@ -10,6 +10,7 @@ from friendrequest.expectations import (
     GlobalExpectations,
     HostExpectations,
 )
+from friendrequest.expected_body import ExpectedBody
 from friendrequest.expected_response import ExpectedResponse
 from friendrequest.params import Params
 from friendrequest.rules import GlobalRules
@@ -212,3 +213,121 @@ def test_method_function_rejects_path_without_leading_slash(level: Level) -> Non
         level("example.com", rules).get("a")
 
     assert rules.calls == []
+
+
+@mark.parametrize(
+    ("kwargs", "body"),
+    [
+        ({}, None),
+        ({"body": "foo"}, ExpectedBody(b"foo")),
+        ({"body": ""}, ExpectedBody(b"")),
+        ({"json": {"a": 1}}, ExpectedBody(b'{"a": 1}', json=True)),
+        ({"json": None}, ExpectedBody(b"null", json=True)),
+    ],
+)
+@at_each_level
+def test_call_records_body(
+    level: Level,
+    kwargs: dict[str, Any],
+    body: ExpectedBody | None,
+) -> None:
+    """Test that an expected call records the body it's expected with."""
+
+    rules = GlobalRules()
+
+    level("example.com", rules).call("POST", "/a", **kwargs)
+
+    expect = [
+        Call(
+            "POST",
+            "https://example.com/a",
+            body=body,
+        ),
+    ]
+
+    assert rules.calls == expect
+
+
+@mark.parametrize(
+    ("kwargs", "error"),
+    [
+        ({"body": "foo", "json": {}}, ValueError),
+        ({"body": b"foo"}, TypeError),
+        ({"json": {"a": float("nan")}}, ValueError),
+        ({"json": {"a": object()}}, TypeError),
+    ],
+)
+@at_each_level
+def test_call_rejected_for_its_body_is_not_recorded(
+    level: Level,
+    kwargs: dict[str, Any],
+    error: type[Exception],
+) -> None:
+    """Test that a call with a body that can't be expected changes nothing."""
+
+    rules = GlobalRules()
+    expectations = level("example.com", rules)
+
+    with raises(error):
+        expectations.call("POST", "/a", **kwargs)
+
+    assert rules.calls == []
+    assert rules.hosts_locked is False
+
+
+@mark.parametrize(
+    "function",
+    [
+        "delete",
+        "get",
+        "head",
+        "options",
+        "patch",
+        "post",
+        "put",
+    ],
+)
+@mark.parametrize(
+    ("kwargs", "body"),
+    [
+        (
+            {
+                "body": "foo",
+            },
+            ExpectedBody(
+                b"foo",
+            ),
+        ),
+        (
+            {
+                "json": [1],
+            },
+            ExpectedBody(
+                b"[1]",
+                json=True,
+            ),
+        ),
+    ],
+)
+@at_each_level
+def test_method_function_expects_body(
+    level: Level,
+    function: str,
+    kwargs: dict[str, Any],
+    body: ExpectedBody,
+) -> None:
+    """Test that each HTTP method function expects a call with its body."""
+
+    rules = GlobalRules()
+
+    getattr(level("example.com", rules), function)("/a", **kwargs)
+
+    expect = [
+        Call(
+            function.upper(),
+            "https://example.com/a",
+            body=body,
+        ),
+    ]
+
+    assert rules.calls == expect

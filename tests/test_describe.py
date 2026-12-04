@@ -6,7 +6,8 @@ import requests
 from pytest import mark, raises
 
 from friendrequest import UnexpectedRequest
-from friendrequest.describe import describe_exception, describe_response
+from friendrequest.describe import describe_body, describe_exception, describe_response
+from friendrequest.expected_body import ExpectedBody
 from friendrequest.expected_response import ExpectedResponse
 from tests.request_helpers import make_request
 
@@ -140,3 +141,105 @@ def test_describe_response_names_describer_in_errors() -> None:
     assert str(both.value) == "foo can't describe both `body` and `json`"
     assert str(not_str.value) == "foo `body` must be a str, not int"
     assert str(no_body.value) == expect_no_body
+
+
+def test_describe_body_defaults() -> None:
+    """Test that a body described with nothing expects any body."""
+
+    assert describe_body() is None
+
+
+@mark.parametrize(
+    ("body", "expect"),
+    [
+        ("foo", ExpectedBody(b"foo")),
+        ("wörld", ExpectedBody("wörld".encode())),
+        ("", ExpectedBody(b"")),
+    ],
+)
+def test_describe_body_encodes_text(body: str, expect: ExpectedBody) -> None:
+    """Test that a plain text body is encoded as UTF-8."""
+
+    actual = describe_body(body=body)
+
+    assert actual == expect
+
+
+@mark.parametrize(
+    ("json", "expect"),
+    [
+        ({"a": 1}, ExpectedBody(b'{"a": 1}', json=True)),
+        ([], ExpectedBody(b"[]", json=True)),
+        (None, ExpectedBody(b"null", json=True)),
+        (False, ExpectedBody(b"false", json=True)),
+        ("", ExpectedBody(b'""', json=True)),
+        # Encoded just like `requests` would, so tuples are arrays and keys are text.
+        ({1: (2, 3)}, ExpectedBody(b'{"1": [2, 3]}', json=True)),
+    ],
+)
+def test_describe_body_encodes_json(json: Any, expect: ExpectedBody) -> None:
+    """Test that a JSON body is encoded as JSON."""
+
+    actual = describe_body(json=json)
+
+    assert actual == expect
+
+
+def test_describe_body_copies_json() -> None:
+    """Test that changing a JSON body after it's described doesn't change it."""
+
+    json = {"a": [1]}
+    actual = describe_body(json=json)
+
+    json["a"].append(2)
+
+    expect = ExpectedBody(
+        b'{"a": [1]}',
+        json=True,
+    )
+
+    assert actual == expect
+
+
+@mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_describe_body_rejects_json_that_requests_refuses(value: float) -> None:
+    """Test that a JSON body that `requests` wouldn't send is rejected."""
+
+    with raises(ValueError) as ex:
+        describe_body(json={"a": value})
+
+    assert "Out of range float values are not JSON compliant" in str(ex.value)
+
+
+def test_describe_body_rejects_json_that_is_not_serialisable() -> None:
+    """Test that a JSON body that can't be encoded is rejected."""
+
+    with raises(TypeError) as ex:
+        describe_body(json={"a": object()})
+
+    assert str(ex.value) == "Object of type object is not JSON serializable"
+
+
+def test_describe_body_rejects_body_and_json() -> None:
+    """Test that a body can't be described as both plain text and JSON."""
+
+    with raises(ValueError) as ex:
+        describe_body(body="foo", json={})
+
+    assert str(ex.value) == "can't expect a call with both `body` and `json`"
+
+
+@mark.parametrize(
+    ("body", "name"),
+    [
+        (b"foo", "bytes"),
+        ({"a": 1}, "dict"),
+    ],
+)
+def test_describe_body_rejects_body_that_is_not_str(body: Any, name: str) -> None:
+    """Test that a plain text body must be a string."""
+
+    with raises(TypeError) as ex:
+        describe_body(body=body)
+
+    assert str(ex.value) == f"expected call `body` must be a str, not {name}"
